@@ -27,6 +27,40 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 
+// ---- lingua: italiano, inglese, spagnolo -----------------------------------
+// Testi scritti accanto alle tre versioni: t("italiano", "english", "español").
+// I testi fissi della pagina hanno data-en/data-es (e data-title-*, data-ph-*):
+// l'italiano è quello già scritto nell'HTML.
+
+const LINGUE = ["it", "en", "es"];
+state.lang = "it";
+const t = (it, en, es) => (state.lang === "en" ? en : state.lang === "es" ? es : it);
+
+function systemLanguage() {
+  const l = (navigator.language || "").toLowerCase();
+  return l.startsWith("it") ? "it" : l.startsWith("es") ? "es" : "en";
+}
+
+function applyStaticTexts() {
+  document.documentElement.lang = state.lang;
+  const pick = (el, key, read, write) => {
+    const it = key + "It";
+    if (el.dataset[it] === undefined) el.dataset[it] = read();
+    write(state.lang === "it" ? el.dataset[it] : el.dataset[key + state.lang[0].toUpperCase() + state.lang[1]]);
+  };
+  for (const el of document.querySelectorAll("[data-en]")) {
+    if (el.dataset.it === undefined) el.dataset.it = el.innerHTML;
+    el.innerHTML = el.dataset[state.lang] ?? el.dataset.it;
+  }
+  for (const el of document.querySelectorAll("[data-title-en]")) {
+    pick(el, "title", () => el.title, (v) => { el.title = v; });
+  }
+  for (const el of document.querySelectorAll("[data-ph-en]")) {
+    pick(el, "ph", () => el.placeholder, (v) => { el.placeholder = v; });
+  }
+  $("btn-lang").textContent = state.lang.toUpperCase();
+}
+
 // ---- helpers ---------------------------------------------------------------
 
 // Profiles may come from a 1.x file (single source/destination) or the new
@@ -147,7 +181,7 @@ function askPCloudLogin(userHost) {
     pw.value = "";
     err.hidden = true;
     ok.disabled = false;
-    ok.textContent = "Accedi";
+    ok.textContent = t("Accedi", "Log in", "Acceder");
 
     const done = (result) => {
       overlay.hidden = true;
@@ -160,7 +194,7 @@ function askPCloudLogin(userHost) {
     const onOk = async () => {
       if (!pw.value) return;
       ok.disabled = true;
-      ok.textContent = "Verifica in corso…";
+      ok.textContent = t("Verifica…", "Checking…", "Comprobando…");
       err.hidden = true;
       try {
         const warn = await api().PCloudLogin(userHost, pw.value, $("pl-remember").checked);
@@ -170,7 +204,7 @@ function askPCloudLogin(userHost) {
         err.textContent = String(e).replace(/^Error:\s*/, "");
         err.hidden = false;
         ok.disabled = false;
-        ok.textContent = "Accedi";
+        ok.textContent = t("Accedi", "Log in", "Acceder");
       }
     };
     const onCancel = () => done(false);
@@ -212,7 +246,7 @@ function askPCloudFolder() {
     const onForget = async () => {
       try {
         await api().PCloudForget(email.value);
-        err.textContent = "Password dimenticata: verrà chiesta alla prossima copia.";
+        err.textContent = t("Password tolta: la prossima copia la chiede di nuovo.", "Password removed: the next copy asks for it again.", "Contraseña quitada: la próxima copia la pide de nuevo.");
       } catch (e) {
         err.textContent = String(e).replace(/^Error:\s*/, "");
       }
@@ -237,7 +271,7 @@ function render() {
   $("btn-remove").disabled = state.selection.size === 0;
   $("btn-verify").disabled = isBusy();
   const st = $("status-text");
-  st.textContent = isBusy() ? "Sincronizzazione in corso…" : "Pronto";
+  st.textContent = isBusy() ? t("Copia in corso…", "Copy running…", "Copia en curso…") : t("Pronto", "Ready", "Listo");
   st.classList.toggle("busy", isBusy());
   for (const b of $("sort-toggle").querySelectorAll("button")) {
     b.classList.toggle("active", b.dataset.mode === state.sortMode);
@@ -268,7 +302,7 @@ function renderChips() {
     const count = state.profiles.filter((p) => p.tag === tag).length;
     box.appendChild(chip(
       tag, count,
-      `Avvia in sequenza tutte le destinazioni con tag "${tag}"`,
+      t(`Avvia i profili del gruppo «${tag}»`, `Start the profiles in group «${tag}»`, `Iniciar los perfiles del grupo «${tag}»`),
       "",
       () => withLogin(() => api().RunTag(tag))
     ));
@@ -276,8 +310,8 @@ function renderChips() {
   const untagged = state.profiles.filter((p) => !p.tag).length;
   if (untagged > 0) {
     box.appendChild(chip(
-      "Senza tag", untagged,
-      "Avvia in sequenza tutte le destinazioni senza tag",
+      t("Senza gruppo", "No group", "Sin grupo"), untagged,
+      t("Avvia i profili senza gruppo", "Start the profiles without a group", "Iniciar los perfiles sin grupo"),
       "chip-untagged",
       () => withLogin(() => api().RunUntagged())
     ));
@@ -310,7 +344,7 @@ function renderProfiles() {
     const list = groups.get(key).slice().sort((a, b) => a.name.localeCompare(b.name));
     const header = document.createElement("div");
     header.className = "group-header";
-    header.innerHTML = `${key ? escapeHtml(key) : "Senza tag"} <span class="g-count">${list.length}</span>`;
+    header.innerHTML = `${key ? escapeHtml(key) : t("Senza gruppo", "No group", "Sin grupo")} <span class="g-count">${list.length}</span>`;
     box.appendChild(header);
     for (const p of list) box.appendChild(profileCard(p, false));
   }
@@ -326,7 +360,7 @@ function profileCard(p, draggable) {
     attachDrag(card);
     const handle = document.createElement("span");
     handle.className = "drag-handle";
-    handle.title = "Trascina per riordinare";
+    handle.title = t("Trascina per cambiare l'ordine", "Drag to change the order", "Arrastra para cambiar el orden");
     handle.innerHTML = `<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>`;
     card.appendChild(handle);
   }
@@ -347,14 +381,14 @@ function profileCard(p, draggable) {
   if (p.options.compress) opts.push("-z");
   if (p.options.verbose) opts.push("-v");
   if (p.options.inplace) opts.push("--inplace");
-  if (p.options.recreateStructure) opts.push("struttura");
+  if (p.options.recreateStructure) opts.push(t("cartella", "folder", "carpeta"));
   const nCustom = (p.options.customExcludes || []).length;
   if (p.options.excludeSystemFiles !== false || nCustom > 0) {
     opts.push(nCustom > 0 ? `--exclude ×${nCustom + (p.options.excludeSystemFiles !== false ? 1 : 0)}` : "--exclude");
   }
 
-  const extraSrc = p.sources.length > 1 ? ` <span class="card-count">+${p.sources.length - 1} sorg.</span>` : "";
-  const extraDest = p.destinations.length > 1 ? ` <span class="card-count">+${p.destinations.length - 1} dest.</span>` : "";
+  const extraSrc = p.sources.length > 1 ? ` <span class="card-count">+${p.sources.length - 1}</span>` : "";
+  const extraDest = p.destinations.length > 1 ? ` <span class="card-count">+${p.destinations.length - 1}</span>` : "";
 
   body.innerHTML = `
     <div class="card-title">
@@ -377,12 +411,12 @@ function profileCard(p, draggable) {
 
   const btnEdit = document.createElement("button");
   btnEdit.className = "btn ghost small";
-  btnEdit.textContent = "Modifica";
+  btnEdit.textContent = t("Modifica", "Edit", "Editar");
   btnEdit.addEventListener("click", (e) => { e.stopPropagation(); openEditor(p); });
 
   const btnRun = document.createElement("button");
   btnRun.className = "btn primary small";
-  btnRun.textContent = "Avvia";
+  btnRun.textContent = t("Avvia", "Start", "Iniciar");
   btnRun.disabled = isBusy();
   btnRun.addEventListener("click", async (e) => {
     e.stopPropagation();
@@ -398,8 +432,8 @@ function profileCard(p, draggable) {
   if (p.sources.length === 1 && p.destinations.length === 1) {
     const btnRestore = document.createElement("button");
     btnRestore.className = "btn ghost small";
-    btnRestore.textContent = "Ripristina";
-    btnRestore.title = "Copia al contrario: dal backup verso la cartella originale";
+    btnRestore.textContent = t("Ripristina", "Restore", "Restaurar");
+    btnRestore.title = t("Copia dal backup alla cartella originale", "Copy from the backup to the original folder", "Copia de la copia de seguridad a la carpeta original");
     btnRestore.disabled = isBusy();
     btnRestore.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -416,8 +450,7 @@ function profileCard(p, draggable) {
   if (job && !job.alive && job.hasLog) {
     const btnLog = document.createElement("button");
     btnLog.className = "btn ghost small";
-    btnLog.textContent = "Log";
-    btnLog.title = "Mostra il log dell'ultima copia";
+    btnLog.textContent = t("Registro", "Log", "Registro");
     btnLog.addEventListener("click", (e) => { e.stopPropagation(); followJob(job.jobId); });
     actions.append(btnLog);
   }
@@ -427,8 +460,7 @@ function profileCard(p, draggable) {
   if (status === "running") {
     const btnAbort = document.createElement("button");
     btnAbort.className = "btn danger small";
-    btnAbort.textContent = "Interrompi";
-    btnAbort.title = "Ferma la copia come Ctrl+C e annulla quelle ancora in coda";
+    btnAbort.textContent = t("Interrompi", "Stop", "Detener");
     btnAbort.addEventListener("click", async (e) => {
       e.stopPropagation();
       try {
@@ -471,14 +503,17 @@ async function onRestore(p) {
   }
 
   const answer = await askConfirm({
-    title: "Ripristinare dal backup?",
+    title: t("Ripristinare dal backup?", "Restore from the backup?", "¿Restaurar desde la copia de seguridad?"),
     bodyHtml:
-      `La copia viene eseguita <strong>al contrario</strong>: i file del backup vengono riportati ` +
-      `nella cartella originale, sovrascrivendo le versioni che si trovano lì.` +
-      `<span class="path">Dal backup: ${escapeHtml(plan.from)}</span>` +
-      `<span class="path">Alla cartella originale: ${escapeHtml(plan.to)}</span>`,
-    confirmLabel: "Ripristina",
-    checkboxLabel: "Elimina dall'originale i file che il backup non contiene (--delete)",
+      t("I file del backup tornano nella cartella originale e sostituiscono quelli che ci sono.",
+        "The backup files go back to the original folder and replace the files there.",
+        "Los archivos de la copia vuelven a la carpeta original y sustituyen a los que hay.") +
+      `<span class="path">${t("Da", "From", "Desde")}: ${escapeHtml(plan.from)}</span>` +
+      `<span class="path">${t("A", "To", "A")}: ${escapeHtml(plan.to)}</span>`,
+    confirmLabel: t("Ripristina", "Restore", "Restaurar"),
+    checkboxLabel: t("Elimina dall'originale i file che il backup non ha (--delete)",
+      "Delete from the original the files the backup does not have (--delete)",
+      "Eliminar del original los archivos que la copia no tiene (--delete)"),
   });
   if (!answer) return;
 
@@ -487,13 +522,15 @@ async function onRestore(p) {
   // One click is not enough consent for that.
   if (answer.checked) {
     const second = await askConfirm({
-      title: "Confermi l'eliminazione durante il ripristino?",
+      title: t("Eliminare durante il ripristino?", "Delete during the restore?", "¿Eliminar durante la restauración?"),
       bodyHtml:
-        `Ogni file presente in <strong>${escapeHtml(plan.to)}</strong> che non esiste nel backup ` +
-        `verrà <strong>eliminato</strong>, compreso tutto ciò che hai creato dopo l'ultima copia.` +
-        `<span class="warn">Se il backup non è aggiornatissimo, questa operazione fa perdere dati. ` +
-        `Nel dubbio, annulla e ripristina senza eliminazione.</span>`,
-      confirmLabel: "Elimina e ripristina",
+        t(`I file di <strong>${escapeHtml(plan.to)}</strong> che il backup non ha vengono <strong>eliminati</strong>, anche quelli creati dopo l'ultima copia.`,
+          `The files in <strong>${escapeHtml(plan.to)}</strong> that the backup does not have are <strong>deleted</strong>, also those made after the last copy.`,
+          `Los archivos de <strong>${escapeHtml(plan.to)}</strong> que la copia no tiene se <strong>eliminan</strong>, también los creados tras la última copia.`) +
+        `<span class="warn">${t("Se il backup non è aggiornato, perdi dati. Nel dubbio, annulla.",
+          "If the backup is not up to date, you lose data. If in doubt, cancel.",
+          "Si la copia no está al día, pierdes datos. Si dudas, cancela.")}</span>`,
+      confirmLabel: t("Elimina e ripristina", "Delete and restore", "Eliminar y restaurar"),
     });
     if (!second) return;
   }
@@ -590,11 +627,11 @@ function pathRow(listEl, value, browseTitle) {
   const input = document.createElement("input");
   input.type = "text";
   input.value = value || "";
-  input.placeholder = "/percorso";
+  input.placeholder = t("/percorso", "/path", "/ruta");
 
   const browse = document.createElement("button");
   browse.className = "btn ghost small";
-  browse.textContent = "Sfoglia…";
+  browse.textContent = t("Sfoglia…", "Browse…", "Examinar…");
   browse.addEventListener("click", async (e) => {
     e.preventDefault();
     const dir = await api().ChooseDirectory(browseTitle);
@@ -608,7 +645,7 @@ function pathRow(listEl, value, browseTitle) {
   const remove = document.createElement("button");
   remove.className = "btn ghost small remove-path";
   remove.textContent = "×";
-  remove.title = "Rimuovi questo percorso";
+  remove.title = t("Togli questo percorso", "Remove this path", "Quitar esta ruta");
   remove.addEventListener("click", (e) => {
     e.preventDefault();
     if (listEl.children.length > 1) row.remove();
@@ -651,16 +688,16 @@ function syncRecreateRow() {
 
   if (!src || !dest) {
     example.textContent = on
-      ? "cartella di origine ricreata nella destinazione"
-      : "contenuto riversato direttamente nella destinazione";
+      ? t("la cartella va dentro la destinazione", "the folder goes inside the destination", "la carpeta va dentro del destino")
+      : t("il contenuto va direttamente nella destinazione", "the content goes straight into the destination", "el contenido va directamente al destino");
     return;
   }
 
-  const name = lastSegment(src) || "cartella";
+  const name = lastSegment(src) || t("cartella", "folder", "carpeta");
   const cleanDest = dest.replace(/\/+$/, "");
   example.textContent = on
     ? `${name} → ${cleanDest}/${name}/…`
-    : `contenuto di ${name} → ${cleanDest}/…`;
+    : `${name}/… → ${cleanDest}/…`;
 }
 
 // confirmRecreateOff explains what switching the option back off does to a
@@ -671,32 +708,33 @@ function syncRecreateRow() {
 async function confirmRecreateOff() {
   const src = listValues($("src-list"))[0] || "";
   const dest = listValues($("dest-list"))[0] || "";
-  const name = lastSegment(src) || "cartella";
-  const cleanDest = (dest || "destinazione").replace(/\/+$/, "");
+  const name = lastSegment(src) || t("cartella", "folder", "carpeta");
+  const cleanDest = (dest || t("destinazione", "destination", "destino")).replace(/\/+$/, "");
   const withDelete = $("f-delete").checked;
 
   const consequence = withDelete
-    ? `<span class="warn">Il profilo ha <strong>--delete</strong> attivo: alla prossima copia ` +
-      `<strong>${escapeHtml(cleanDest)}/${escapeHtml(name)}</strong> risulterà un file di troppo ` +
-      `e verrà <strong>eliminato</strong>. Il backup già presente andrebbe perso.</span>`
-    : `<span class="warn">Alla prossima copia il contenuto verrà riversato direttamente in ` +
-      `<strong>${escapeHtml(cleanDest)}</strong>, lasciando anche la vecchia cartella ` +
-      `<strong>${escapeHtml(name)}</strong>: la destinazione conterrà due copie con strutture diverse.</span>`;
+    ? `<span class="warn">${t(
+        `Con <strong>--delete</strong> la prossima copia <strong>elimina</strong> ${escapeHtml(cleanDest)}/${escapeHtml(name)}: perdi il backup che c'è.`,
+        `With <strong>--delete</strong> the next copy <strong>deletes</strong> ${escapeHtml(cleanDest)}/${escapeHtml(name)}: you lose the backup there.`,
+        `Con <strong>--delete</strong> la próxima copia <strong>elimina</strong> ${escapeHtml(cleanDest)}/${escapeHtml(name)}: pierdes la copia que hay.`)}</span>`
+    : `<span class="warn">${t(
+        `La prossima copia scrive in <strong>${escapeHtml(cleanDest)}</strong> e lascia anche <strong>${escapeHtml(name)}</strong>: avrai due copie.`,
+        `The next copy writes into <strong>${escapeHtml(cleanDest)}</strong> and also keeps <strong>${escapeHtml(name)}</strong>: you get two copies.`,
+        `La próxima copia escribe en <strong>${escapeHtml(cleanDest)}</strong> y deja también <strong>${escapeHtml(name)}</strong>: tendrás dos copias.`)}</span>`;
 
   const answer = await askConfirm({
-    title: "Disattivare «Ricrea struttura»?",
+    title: t("Spegnere «Ricrea la cartella»?", "Turn off «Recreate the folder»?", "¿Desactivar «Recrear la carpeta»?"),
     bodyHtml:
-      `Questo profilo copia già ricreando la cartella dentro la destinazione. ` +
-      `Spegnere l'opzione ora cambia il punto in cui i file vengono scritti.` +
+      t("I file andranno in un altro punto della destinazione.", "The files will go to a different place in the destination.", "Los archivos irán a otro lugar del destino.") +
       consequence,
-    confirmLabel: "Disattiva comunque",
+    confirmLabel: t("Spegni", "Turn off", "Desactivar"),
   });
   return answer !== null;
 }
 
 function openEditor(profile) {
   state.editingId = profile ? profile.id : null;
-  $("modal-title").textContent = profile ? "Modifica destinazione" : "Nuova destinazione";
+  $("modal-title").textContent = profile ? t("Modifica il profilo", "Edit profile", "Editar perfil") : t("Nuovo profilo", "New profile", "Nuevo perfil");
   $("f-name").value = profile?.name || "";
   $("f-tag").value = profile?.tag || "";
   $("f-checksum").checked = !!profile?.options.checksum;
@@ -719,10 +757,10 @@ function openEditor(profile) {
   srcList.innerHTML = "";
   destList.innerHTML = "";
   for (const s of (profile?.sources?.length ? profile.sources : [""])) {
-    pathRow(srcList, s, "Scegli la cartella sorgente");
+    pathRow(srcList, s, t("Scegli la cartella da copiare", "Choose the folder to copy", "Elige la carpeta que copiar"));
   }
   for (const d of (profile?.destinations?.length ? profile.destinations : [""])) {
-    pathRow(destList, d, "Scegli la cartella di destinazione");
+    pathRow(destList, d, t("Scegli la destinazione", "Choose the destination", "Elige el destino"));
   }
 
   $("tag-suggestions").hidden = true;
@@ -883,7 +921,7 @@ function flushLogToDom() {
 // window bogs down for a different reason than the one just fixed.
 function trimLog(body) {
   const kept = body.textContent.slice(-LOG_KEEP_CHARS);
-  body.textContent = "⋯ righe precedenti troncate ⋯\n" + kept;
+  body.textContent = t("⋯ righe precedenti tolte ⋯\n", "⋯ earlier lines removed ⋯\n", "⋯ líneas anteriores quitadas ⋯\n") + kept;
   logChars = body.textContent.length;
 }
 
@@ -981,15 +1019,15 @@ function dotTitle(status, job) {
   const summary = job && job.summary ? job.summary : "";
   // The summary already tells the whole story for an interrupted job; adding a
   // label in front of it would just say the same thing twice.
-  if (status === "orphaned") return summary || "Interrotta in modo anomalo: esito non noto";
+  if (status === "orphaned") return summary || t("Interrotta in modo anomalo: esito non noto", "Stopped abnormally: result unknown", "Detenida de forma anómala: resultado desconocido");
 
   const extra = summary ? " — " + summary : "";
   switch (status) {
-    case "running": return "Copia in corso" + extra;
-    case "success": return "Ultima copia completata" + extra;
-    case "partial": return "Completata con avvisi: vedi il log" + extra;
-    case "failed":  return "Fallita: vedi il log" + extra;
-    case "aborted": return "Interrotta" + extra;
+    case "running": return t("Copia in corso", "Copy running", "Copia en curso") + extra;
+    case "success": return t("Ultima copia completata", "Last copy done", "Última copia completada") + extra;
+    case "partial": return t("Completata con avvisi: vedi il registro", "Done with warnings: see the log", "Completada con avisos: mira el registro") + extra;
+    case "failed":  return t("Fallita: vedi il registro", "Failed: see the log", "Fallida: mira el registro") + extra;
+    case "aborted": return t("Interrotta", "Stopped", "Detenida") + extra;
     default:        return "";
   }
 }
@@ -1000,8 +1038,8 @@ function dotTitle(status, job) {
 // reports at all — so the bar shuttles instead of claiming to be at zero.
 function progressBar(job) {
   const known = job.percent >= 0;
-  const files = job.filesTotal > 0 ? `${job.filesDone}/${job.filesTotal} file` : "";
-  const label = known ? `${job.percent}%` : "in corso";
+  const files = job.filesTotal > 0 ? `${job.filesDone}/${job.filesTotal} ${t("file", "files", "archivos")}` : "";
+  const label = known ? `${job.percent}%` : t("in corso", "running", "en curso");
   return `<span class="progress${known ? "" : " indeterminate"}">
       <span class="progress-fill" style="${known ? `width:${job.percent}%` : ""}"></span>
     </span>
@@ -1009,13 +1047,13 @@ function progressBar(job) {
 }
 
 function jobStatusLabel(j) {
-  if (j.alive) return "in corso";
+  if (j.alive) return t("in corso", "running", "en curso");
   switch (j.status) {
-    case "success":  return "completata";
-    case "partial":  return "completata con avvisi";
-    case "failed":   return "fallita";
-    case "aborted":  return "interrotta";
-    case "orphaned": return "interrotta in modo anomalo";
+    case "success":  return t("completata", "done", "completada");
+    case "partial":  return t("completata con avvisi", "done with warnings", "completada con avisos");
+    case "failed":   return t("fallita", "failed", "fallida");
+    case "aborted":  return t("interrotta", "stopped", "detenida");
+    case "orphaned": return t("interrotta in modo anomalo", "stopped abnormally", "detenida de forma anómala");
     default:         return j.status;
   }
 }
@@ -1023,7 +1061,7 @@ function jobStatusLabel(j) {
 function shortTime(iso) {
   if (!iso) return "";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString();
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString(state.lang);
 }
 
 async function refreshJobs() {
@@ -1054,15 +1092,15 @@ function renderRunningNote(live) {
       ? `<span class="pulse"></span><span><strong>${escapeHtml(live[0].label)}</strong>${
           live[0].currentProfile ? " — " + escapeHtml(live[0].currentProfile) : ""}</span>` +
         progressBar(live[0])
-      : `<span class="pulse"></span><span>${live.length} copie sono in corso</span>`;
+      : `<span class="pulse"></span><span>${t(`${live.length} copie in corso`, `${live.length} copies running`, `${live.length} copias en curso`)}</span>`;
     note.hidden = false;
     return;
   }
   if (orphans.length > 0) {
     note.className = "running-note orphan";
     note.innerHTML = `<span class="pulse"></span><span>${orphans.length === 1
-      ? "Una copia si è interrotta in modo anomalo: l'esito non è noto."
-      : `${orphans.length} copie si sono interrotte in modo anomalo.`}</span>`;
+      ? t("Una copia si è interrotta in modo anomalo: esito non noto.", "A copy stopped abnormally: result unknown.", "Una copia se detuvo de forma anómala: resultado desconocido.")
+      : t(`${orphans.length} copie si sono interrotte in modo anomalo.`, `${orphans.length} copies stopped abnormally.`, `${orphans.length} copias se detuvieron de forma anómala.`)}</span>`;
     note.hidden = false;
     return;
   }
@@ -1073,7 +1111,7 @@ function renderJobsList() {
   const box = $("jobs-list");
   box.innerHTML = "";
   if (state.jobs.length === 0) {
-    box.innerHTML = `<div class="jobs-empty">Nessuna copia recente.</div>`;
+    box.innerHTML = `<div class="jobs-empty">${t("Nessuna copia recente.", "No recent copies.", "Ninguna copia reciente.")}</div>`;
     return;
   }
 
@@ -1108,14 +1146,14 @@ function renderJobsList() {
     if (j.alive || j.hasLog) {
       const follow = document.createElement("button");
       follow.className = "btn ghost small";
-      follow.textContent = j.alive ? "Segui" : "Log";
+      follow.textContent = j.alive ? t("Segui", "Follow", "Seguir") : t("Registro", "Log", "Registro");
       follow.addEventListener("click", () => followJob(j.jobId));
       actions.append(follow);
     }
     if (j.alive) {
       const stop = document.createElement("button");
       stop.className = "btn danger small";
-      stop.textContent = "Interrompi";
+      stop.textContent = t("Interrompi", "Stop", "Detener");
       stop.addEventListener("click", async () => {
         try { await api().StopJob(j.jobId); } catch (e) { showBanner(String(e), true); }
       });
@@ -1152,7 +1190,7 @@ async function pullFollowedLog() {
       if (followedOffset === 0) {
         const j = state.jobs.find((x) => x.jobId === followedJob);
         appendLog((j && j.summary ? j.summary + "\n" : "") +
-          "(il log di questa copia è stato cancellato: era andata a buon fine)\n");
+          t("(registro cancellato: la copia era riuscita)\n", "(log deleted: the copy was successful)\n", "(registro borrado: la copia fue correcta)\n"));
       }
       followedJob = null;
       return;
@@ -1162,8 +1200,8 @@ async function pullFollowedLog() {
     // until we manage to keep up again.
     if (chunk.skipped && !followedSkipping) {
       appendLog(followedOffset === 0
-        ? "⋯ log lungo: mostrate solo le righe finali ⋯\n"
-        : "⋯ il log corre più veloce di quanto si possa mostrare: righe non mostrate ⋯\n");
+        ? t("⋯ registro lungo: solo le righe finali ⋯\n", "⋯ long log: only the last lines ⋯\n", "⋯ registro largo: solo las últimas líneas ⋯\n")
+        : t("⋯ righe saltate: il registro è troppo veloce ⋯\n", "⋯ lines skipped: the log is too fast ⋯\n", "⋯ líneas omitidas: el registro va demasiado rápido ⋯\n"));
     }
     followedSkipping = chunk.skipped;
     if (chunk.text) {
@@ -1212,8 +1250,22 @@ function scheduleJobsPoll(delay) {
 
 // ---- wiring -------------------------------------------------------------------
 
+// setLanguage repaints every text: the fixed ones and the lists drawn by script.
+async function setLanguage(lang) {
+  state.lang = LINGUE.includes(lang) ? lang : "it";
+  applyStaticTexts();
+  render();
+  if (!$("jobs-modal").hidden) renderJobsList();
+  renderRunningNote(state.jobs.filter((j) => j.alive));
+  try { await api().SetLanguage(state.lang); } catch (e) { showBanner(String(e), true); }
+  showIntegrity(); // after SetLanguage: the backend writes it in the new language
+}
+
 function wire() {
   setupTagAutocomplete();
+  $("btn-lang").addEventListener("click", () => {
+    setLanguage(LINGUE[(LINGUE.indexOf(state.lang) + 1) % LINGUE.length]);
+  });
   $("btn-add").addEventListener("click", () => openEditor(null));
 
   $("btn-remove").addEventListener("click", async () => {
@@ -1257,7 +1309,7 @@ function wire() {
       state.eventStatuses = {};
       await refreshJobs();
       render();
-      showBanner(n > 0 ? `Rimosse ${n} copie dalla cronologia.` : "Nessuna copia da rimuovere.", false);
+      showBanner(n > 0 ? t(`Tolte ${n} copie dalla cronologia.`, `${n} copies removed from the history.`, `${n} copias quitadas del historial.`) : t("Nessuna copia da togliere.", "No copies to remove.", "Ninguna copia que quitar."), false);
     } catch (e) { showBanner(String(e), true); }
   });
   $("f-retention").addEventListener("change", async (e) => {
@@ -1294,16 +1346,16 @@ function wire() {
 
   $("btn-add-src").addEventListener("click", (e) => {
     e.preventDefault();
-    pathRow($("src-list"), "", "Scegli la cartella sorgente");
+    pathRow($("src-list"), "", t("Scegli la cartella da copiare", "Choose the folder to copy", "Elige la carpeta que copiar"));
   });
   $("btn-add-dest").addEventListener("click", (e) => {
     e.preventDefault();
-    pathRow($("dest-list"), "", "Scegli la cartella di destinazione");
+    pathRow($("dest-list"), "", t("Scegli la destinazione", "Choose the destination", "Elige el destino"));
   });
   $("btn-add-pcloud").addEventListener("click", async (e) => {
     e.preventDefault();
     const spec = await askPCloudFolder();
-    if (spec) pathRow($("dest-list"), spec, "Scegli la cartella di destinazione");
+    if (spec) pathRow($("dest-list"), spec, t("Scegli la destinazione", "Choose the destination", "Elige el destino"));
   });
 
   $("btn-log").addEventListener("click", toggleLog);
@@ -1311,7 +1363,7 @@ function wire() {
   $("btn-clear-log").addEventListener("click", clearLog);
 
   $("btn-verify").addEventListener("click", async () => {
-    const dir = await api().ChooseDirectory("Scegli la cartella da verificare");
+    const dir = await api().ChooseDirectory(t("Scegli la cartella da controllare", "Choose the folder to check", "Elige la carpeta que comprobar"));
     if (!dir) return;
     openLog();
     try { await api().VerifyFolder(dir); } catch (e) { showBanner(String(e), true); }
@@ -1320,18 +1372,20 @@ function wire() {
   $("btn-export").addEventListener("click", async () => {
     try {
       const path = await api().ExportProfiles();
-      if (path) showBanner("Configurazioni esportate in " + path, false);
+      if (path) showBanner(t("Profili esportati in ", "Profiles exported to ", "Perfiles exportados a ") + path, false);
     } catch (e) { showBanner(String(e), true); }
   });
 
   $("btn-import").addEventListener("click", async () => {
     try {
-      const count = await api().ImportProfiles();
-      if (count >= 0) {
+      const res = await api().ImportProfiles();
+      if (res) {
         const s = await api().GetState();
         setProfiles(s.profiles);
         render();
-        showBanner(count === 1 ? "Importata 1 destinazione." : "Importate " + count + " destinazioni.", false);
+        showBanner(t(`Importati: ${res.added} nuovi, ${res.replaced} sostituiti.`,
+          `Imported: ${res.added} new, ${res.replaced} replaced.`,
+          `Importados: ${res.added} nuevos, ${res.replaced} sustituidos.`), false);
       }
     } catch (e) { showBanner(String(e), true); }
   });
@@ -1351,11 +1405,12 @@ function wire() {
 async function init() {
   wire();
   const s = await api().GetState();
+  // First start: the system language, if it is one of the three.
+  state.lang = LINGUE.includes(s.language) ? s.language : systemLanguage();
+  applyStaticTexts();
+  if (s.language !== state.lang) api().SetLanguage(state.lang).catch(() => {});
   setProfiles(s.profiles);
   state.windowBusy = s.busy;
-  const cp = $("config-path");
-  cp.textContent = s.configPath;
-  cp.title = s.configPath;
   $("f-detach").checked = s.detachJobs !== false;
   $("f-retention").value = s.historyRetentionHours || 8;
   state.platform = piattaforma;
@@ -1366,7 +1421,7 @@ async function init() {
   if (!s.rsyncPath) {
     // Without rsync this app can do nothing at all: a banner is too easy to
     // miss, so the install guide opens by itself.
-    showBanner("rsync non trovato nel PATH: installalo per poter avviare le sincronizzazioni.", true);
+    showBanner(t("rsync non trovato. Installalo per avviare le copie.", "rsync not found. Install it to start the copies.", "rsync no encontrado. Instálalo para iniciar las copias."), true);
     openRsyncModal(state.platform);
   }
   render();
@@ -1374,6 +1429,7 @@ async function init() {
 
 // Integrità del programma (internal/autoverifica): parte dopo il primo disegno
 // e non blocca niente. Se i file sono diversi dall'originale compare anche un avviso.
+let integrityShown = false; // the banner only once, not at every language change
 async function showIntegrity() {
   try {
     const s = await api().VerifyIntegrity();
@@ -1382,9 +1438,10 @@ async function showIntegrity() {
     el.title = s.dettaglio || s.titolo;
     el.dataset.esito = s.esito;
     el.hidden = false;
-    if (s.esito === "diversi" || s.esito === "firma_non_valida") {
+    if (!integrityShown && (s.esito === "diversi" || s.esito === "firma_non_valida")) {
       showBanner(s.titolo + ". " + (s.dettaglio || ""), true);
     }
+    integrityShown = true;
   } catch (e) { /* nessuna riga: verifica non disponibile */ }
 }
 

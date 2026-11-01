@@ -5,6 +5,8 @@ package main
 import (
 	"embed"
 
+	"rsyncgui/internal/lingua"
+
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
@@ -25,6 +27,7 @@ func main() {
 		return
 	}
 
+	lingua.Imposta(loadSettings().Language)
 	app := NewApp()
 
 	err := wails.Run(&options.App{
@@ -47,8 +50,8 @@ func main() {
 		Mac: &mac.Options{
 			TitleBar: mac.TitleBarHiddenInset(),
 			About: &mac.AboutInfo{
-				Title:   "RsyncGUI 3.0.1",
-				Message: "GUI leggera e multipiattaforma per rsync",
+				Title:   "RsyncGUI 3.1.0",
+				Message: tr("Interfaccia per rsync", "Interface for rsync", "Interfaz para rsync"),
 			},
 		},
 	})

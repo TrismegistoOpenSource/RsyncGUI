@@ -1048,3 +1048,69 @@ func TestRunnerFlushesLogBeforeFinishing(t *testing.T) {
 	}
 	t.Fatal("l'esecuzione non è terminata entro 3 secondi")
 }
+
+// A profile from someone else's file must not turn a path into an rsync or ssh
+// option (31/10/2026 review: "--rsh=…" as a source ran a command).
+func TestPathIsOptionRefused(t *testing.T) {
+	for _, bad := range []string{"--rsh=sh -c x;#:", "-e", "user@-oProxyCommand=x:/dir", "'-x'@ersync.pcloud.com:/A",
+		`x\y@-oX=y:/p`, "[-oX=y]:/p", "u@[-oX=y /z]:/p", `@\\server\share\a.txt`} {
+		if !pathIsOption(bad) {
+			t.Errorf("%q deve essere rifiutato", bad)
+		}
+		if _, err := cleanProfile(SyncProfile{Sources: []string{"/a"}, Destinations: []string{bad}}); err == nil {
+			t.Errorf("cleanProfile deve rifiutare %q", bad)
+		}
+	}
+	for _, good := range []string{"/home/me/a-b", "C:\\Dati", "nas:/backup", "me@ersync.pcloud.com:/Backup", "rsync://host/mod", "a-b"} {
+		if pathIsOption(good) {
+			t.Errorf("%q è valido", good)
+		}
+	}
+}
+
+func TestRefuseOptionPathsAtCopyTime(t *testing.T) {
+	if refuseOptionPaths("/a", "x@-oX=y:/p") == nil {
+		t.Fatal("un profilo vecchio con host «-o…» va fermato anche al momento della copia")
+	}
+	if err := refuseOptionPaths("/a", "nas:/b", "/c"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRsyncArgsEndOptionsBeforePaths(t *testing.T) {
+	args := rsyncArgs(SyncOptions{}, []string{"/src"}, "/dst", "")
+	n := len(args)
+	if n < 3 || args[n-3] != "--" {
+		t.Fatalf("«--» deve precedere sorgenti e destinazione: %v", args)
+	}
+}
+
+func TestMergeProfilesChecksAndCounts(t *testing.T) {
+	t.Setenv("RSYNCGUI_CONFIG_DIR", t.TempDir())
+	a := NewApp()
+	a.profiles = []SyncProfile{{ID: "A", Name: "uno", Sources: []string{"/a"}, Destinations: []string{"/b"}}}
+
+	if _, err := a.mergeProfiles([]SyncProfile{
+		{ID: "N", Sources: []string{"/ok"}, Destinations: []string{"/ok"}},
+		{ID: "X", Sources: []string{"--rsh=x:"}, Destinations: []string{"/b"}},
+	}); err == nil || len(a.profiles) != 1 {
+		t.Fatalf("un profilo pericoloso deve fermare tutto il file: err=%v, profili=%d", err, len(a.profiles))
+	}
+
+	res, err := a.mergeProfiles([]SyncProfile{
+		{ID: "A", Name: " due ", Sources: []string{"/a"}, Destinations: []string{"/c"}},
+		{Sources: []string{"/x"}, Destinations: []string{"/y"}},
+	})
+	if err != nil || res.Added != 1 || res.Replaced != 1 {
+		t.Fatalf("atteso 1 nuovo e 1 sostituito: %+v, %v", res, err)
+	}
+	if a.profiles[0].Name != "due" || a.profiles[1].ID == "" {
+		t.Fatalf("i profili importati vanno puliti e senza ID ne ricevono uno: %+v", a.profiles)
+	}
+}
+
+func TestExportNameHasDate(t *testing.T) {
+	if got := exportName(time.Date(2026, 10, 31, 23, 0, 0, 0, time.UTC)); got != "RsyncGUI-profili-2026-10-31.json" {
+		t.Fatal(got)
+	}
+}

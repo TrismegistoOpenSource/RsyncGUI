@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"rsyncgui/internal/lingua"
 	"time"
 )
 
@@ -137,7 +138,7 @@ type Paths struct {
 // one this package could have produced.
 func PathsFor(dir, jobID string) (Paths, error) {
 	if !ValidJobID(jobID) {
-		return Paths{}, fmt.Errorf("job id non valido: %q", jobID)
+		return Paths{}, fmt.Errorf(lingua.T("Codice della copia non valido: %q", "Invalid copy code: %q", "Código de copia no válido: %q"), jobID)
 	}
 	return Paths{
 		State: filepath.Join(dir, jobID+".json"),

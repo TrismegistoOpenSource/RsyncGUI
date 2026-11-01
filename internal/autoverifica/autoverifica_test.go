@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"rsyncgui/internal/firma"
+	"rsyncgui/internal/lingua"
 )
 
 const (
@@ -472,5 +473,14 @@ func TestScriviStato(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join(d, "cartella-nuova", NomeFileStato))
 	if err != nil || !strings.Contains(string(b), `"esito": "integro"`) {
 		t.Fatalf("%s %v", b, err)
+	}
+}
+
+func TestTestiNellaLinguaScelta(t *testing.T) {
+	defer lingua.Imposta("it")
+	lingua.Imposta("en")
+	s := Verifica(context.Background(), Configurazione{Radice: t.TempDir()})
+	if s.Esito != EsitoNonVerificabile || !strings.HasPrefix(s.Titolo, "Cannot be checked") {
+		t.Fatalf("in inglese: %+v", s)
 	}
 }

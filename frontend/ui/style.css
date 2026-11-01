@@ -70,6 +70,8 @@ html[data-os="darwin"] .titlebar { padding-left: 84px; }
 }
 
 .titlebar-actions { display: flex; gap: 8px; }
+/* language switch: it → en → es */
+.lang-btn { min-width: 44px; justify-content: center; font-family: var(--mono); letter-spacing: 0.5px; }
 
 /* ---- buttons ---- */
 .btn {
@@ -295,7 +297,6 @@ html[data-os="darwin"] .titlebar { padding-left: 84px; }
 .integrity { margin: 0 14px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.8; cursor: default; }
 .integrity[data-esito="integro_firmato"] { color: var(--success); opacity: 1; }
 .integrity[data-esito="diversi"], .integrity[data-esito="firma_non_valida"] { color: var(--danger); opacity: 1; }
-.config-path { font-family: var(--mono); font-size: 10.5px; opacity: 0.7; max-width: 55%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #status-text.busy { color: var(--accent-a); }
 
 /* ---- log side panel ---- */
@@ -482,16 +483,6 @@ input[type="text"]:focus, input[type="email"]:focus, input[type="password"]:focu
   overflow-wrap: anywhere;
 }
 
-.recreate-warn {
-  font-size: 10.5px; font-weight: 700;
-  letter-spacing: 0.2px; text-transform: uppercase;
-  color: var(--danger);
-  background: rgba(248, 113, 113, 0.12);
-  border: 1px solid rgba(248, 113, 113, 0.3);
-  padding: 3px 9px; border-radius: 20px;
-  flex-shrink: 0;
-  opacity: 0; transition: opacity 0.18s;
-}
 
 .recreate-row.on {
   border-color: rgba(248, 113, 113, 0.5);
@@ -502,7 +493,6 @@ input[type="text"]:focus, input[type="email"]:focus, input[type="password"]:focu
   box-shadow: 0 0 8px rgba(248, 113, 113, 0.65);
 }
 .recreate-row.on .recreate-name { color: var(--danger); }
-.recreate-row.on .recreate-warn { opacity: 1; }
 
 /* ---- confirmation dialog ---------------------------------------------------- */
 .confirm-modal { max-width: 520px; }
@@ -566,7 +556,6 @@ input[type="text"]:focus, input[type="email"]:focus, input[type="password"]:focu
 
 .jobs-modal { max-width: 640px; }
 .jobs-modal .modal-actions { margin-top: 16px; }
-.jobs-hint { font-size: 12px; color: var(--text-dim); line-height: 1.5; margin-bottom: 10px; }
 .jobs-setting {
   padding: 10px 12px; margin-bottom: 14px;
   border: 1px solid var(--border); border-radius: 10px;

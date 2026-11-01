@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"rsyncgui/internal/lingua"
 	"sync"
 	"syscall"
 	"time"
@@ -34,6 +35,7 @@ func runSupervisorIfRequested() bool {
 	if len(os.Args) < 4 || os.Args[1] != superviseFlag {
 		return false
 	}
+	lingua.Imposta(loadSettings().Language)
 	if err := supervise(os.Args[2], os.Args[3]); err != nil {
 		fmt.Fprintln(os.Stderr, "supervisor:", err)
 		os.Exit(1)
@@ -69,7 +71,7 @@ func supervise(dir, jobID string) error {
 	if err != nil {
 		st.Status = jobs.StatusFailed
 		st.FinishedAt = time.Now()
-		st.Summary = "Un'altra esecuzione era già in corso: questa non è partita."
+		st.Summary = tr("Un'altra copia era già in corso: questa non è partita.", "Another copy was already running: this one did not start.", "Otra copia ya estaba en curso: esta no ha empezado.")
 		_ = jobs.WriteState(dir, st)
 		return nil
 	}
@@ -80,7 +82,7 @@ func supervise(dir, jobID string) error {
 	// which is the property a pid cannot offer.
 	lock, err := jobs.TryLock(paths.Lock)
 	if err != nil {
-		return fmt.Errorf("impossibile prendere il lock del job: %w", err)
+		return fmt.Errorf(tr("Il blocco della copia non è disponibile: %w", "The copy lock is not available: %w", "El bloqueo de la copia no está disponible: %w"), err)
 	}
 	defer lock.Unlock()
 
@@ -215,7 +217,7 @@ func runProfiles(dir string, st *jobs.State, logw *jobs.LogWriter, stopped <-cha
 		var opts SyncOptions
 		if len(prof.Options) > 0 {
 			if err := json.Unmarshal(prof.Options, &opts); err != nil {
-				msg := fmt.Sprintf("%s: opzioni illeggibili, profilo saltato", prof.Name)
+				msg := fmt.Sprintf(tr("%s: opzioni illeggibili, profilo saltato", "%s: unreadable options, profile skipped", "%s: opciones ilegibles, perfil omitido"), prof.Name)
 				issues = append(issues, msg)
 				fmt.Fprintf(logw, "✗ %s\n", msg)
 				continue
@@ -228,12 +230,12 @@ func runProfiles(dir string, st *jobs.State, logw *jobs.LogWriter, stopped <-cha
 				srcs = append(srcs, s)
 				continue
 			}
-			msg := fmt.Sprintf("%s: sorgente non disponibile, saltata: %s", prof.Name, s)
+			msg := fmt.Sprintf(msgSorgenteSaltata(), prof.Name, s)
 			issues = append(issues, msg)
 			fmt.Fprintf(logw, "⚠ %s\n", msg)
 		}
 		if len(srcs) == 0 {
-			msg := fmt.Sprintf("%s: nessuna sorgente disponibile, nulla da copiare", prof.Name)
+			msg := fmt.Sprintf(msgNessunaSorgente(), prof.Name)
 			issues = append(issues, msg)
 			fmt.Fprintf(logw, "⚠ %s\n", msg)
 			continue
@@ -244,7 +246,7 @@ func runProfiles(dir string, st *jobs.State, logw *jobs.LogWriter, stopped <-cha
 				break
 			}
 			if !destAvailable(dest) {
-				msg := fmt.Sprintf("%s: destinazione non disponibile, saltata: %s", prof.Name, dest)
+				msg := fmt.Sprintf(msgDestinazioneSaltata(), prof.Name, dest)
 				issues = append(issues, msg)
 				fmt.Fprintf(logw, "⚠ %s\n", msg)
 				continue
@@ -252,28 +254,28 @@ func runProfiles(dir string, st *jobs.State, logw *jobs.LogWriter, stopped <-cha
 
 			mutate(func() { st.CurrentDest = dest })
 			if len(prof.Destinations) > 1 {
-				fmt.Fprintf(logw, "→ verso %s\n", dest)
+				fmt.Fprintf(logw, msgVerso(), dest)
 			}
 
 			exit, err := runOneRsync(opts, srcs, dest, logw, stopped, &aborted, onProgress)
 			lastExit = exit
 			switch {
 			case aborted:
-				fmt.Fprintf(logw, "⛔ Interrotto su richiesta.\n")
+				fmt.Fprint(logw, tr("⛔ Interrotto.\n", "⛔ Stopped.\n", "⛔ Detenido.\n"))
 			case err != nil:
 				msg := fmt.Sprintf("%s → %s: %v", prof.Name, dest, err)
 				issues = append(issues, msg)
 				fmt.Fprintf(logw, "✗ %s\n", msg)
 			case exit == 0:
 				completed++
-				fmt.Fprintf(logw, "Completato.\n")
+				fmt.Fprint(logw, msgCompletato())
 			case isPartialTransferExitCode(exit):
 				completed++
-				msg := fmt.Sprintf("%s → %s: completata con uno o più file non trasferibili", prof.Name, dest)
+				msg := fmt.Sprintf(msgParziale(), prof.Name, dest)
 				issues = append(issues, msg)
 				fmt.Fprintf(logw, "⚠ %s\n", msg)
 			default:
-				msg := fmt.Sprintf("%s → %s: rsync terminato con errore (exit %d)%s", prof.Name, dest, exit, pcloudHint(exit, srcs, dest))
+				msg := fmt.Sprintf(msgErroreRsync(), prof.Name, dest, exit, pcloudHint(exit, srcs, dest))
 				issues = append(issues, msg)
 				fmt.Fprintf(logw, "✗ %s\n", msg)
 			}
@@ -284,16 +286,16 @@ func runProfiles(dir string, st *jobs.State, logw *jobs.LogWriter, stopped <-cha
 	switch {
 	case aborted:
 		return superviseResult{status: jobs.StatusAborted, exitCode: lastExit, issues: issues,
-			summary: fmt.Sprintf("Interrotta dopo %s.", elapsed)}
+			summary: fmt.Sprintf(tr("Interrotta dopo %s.", "Stopped after %s.", "Detenida tras %s."), elapsed)}
 	case len(issues) == 0:
 		return superviseResult{status: jobs.StatusSuccess, issues: issues,
-			summary: fmt.Sprintf("Completata in %s (%s).", elapsed, contaDestinazioni(completed))}
+			summary: fmt.Sprintf(tr("Completata in %s (%s).", "Done in %s (%s).", "Completada en %s (%s)."), elapsed, contaDestinazioni(completed))}
 	case completed > 0:
 		return superviseResult{status: jobs.StatusPartial, exitCode: lastExit, issues: issues,
-			summary: fmt.Sprintf("Completata in %s con %s.", elapsed, plurale(len(issues), "avviso", "avvisi"))}
+			summary: fmt.Sprintf(tr("Completata in %s con %s.", "Done in %s with %s.", "Completada en %s con %s."), elapsed, plurale(len(issues), tr("avviso", "warning", "aviso"), tr("avvisi", "warnings", "avisos")))}
 	default:
 		return superviseResult{status: jobs.StatusFailed, exitCode: lastExit, issues: issues,
-			summary: fmt.Sprintf("Fallita dopo %s.", elapsed)}
+			summary: fmt.Sprintf(tr("Fallita dopo %s.", "Failed after %s.", "Fallida tras %s."), elapsed)}
 	}
 }
 
@@ -303,9 +305,12 @@ func runProfiles(dir string, st *jobs.State, logw *jobs.LogWriter, stopped <-cha
 // that outlives the window, so nothing closes the read end early. The pipe
 // that used to kill transfers was the one between rsync and the GUI.
 func runOneRsync(opts SyncOptions, srcs []string, dest string, logw *jobs.LogWriter, stopped <-chan os.Signal, aborted *bool, onProgress func(ProgressState)) (int, error) {
+	if err := refuseOptionPaths(append(append([]string{}, srcs...), dest)...); err != nil {
+		return -1, err
+	}
 	bin, err := exec.LookPath("rsync")
 	if err != nil {
-		return -1, errors.New("rsync non trovato nel PATH")
+		return -1, errRsyncMancante()
 	}
 
 	// The progress writer sits in front of the log: it reads rsync's --progress
@@ -316,7 +321,7 @@ func runOneRsync(opts SyncOptions, srcs []string, dest string, logw *jobs.LogWri
 
 	protectRules, cleanup, err := writeTwinProtectRules(opts, srcs)
 	if err != nil {
-		return -1, fmt.Errorf("preparazione delle protezioni per i nomi accentati: %v", err)
+		return -1, fmt.Errorf(msgProtezioni(), err)
 	}
 	defer cleanup()
 
@@ -369,4 +374,6 @@ func plurale(n int, singolare, pluraleNome string) string {
 	return fmt.Sprintf("%d %s", n, pluraleNome)
 }
 
-func contaDestinazioni(n int) string { return plurale(n, "destinazione", "destinazioni") }
+func contaDestinazioni(n int) string {
+	return plurale(n, tr("destinazione", "destination", "destino"), tr("destinazioni", "destinations", "destinos"))
+}

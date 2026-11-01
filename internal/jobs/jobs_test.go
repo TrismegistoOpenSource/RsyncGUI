@@ -411,7 +411,7 @@ func TestLogWriterKeepsFileBounded(t *testing.T) {
 		t.Fatal("il log troncato deve dichiararsi tale")
 	}
 	data, _ := os.ReadFile(path)
-	if !strings.Contains(string(data), "parte centrale del log omessa") {
+	if !strings.Contains(string(data), "parte centrale del registro omessa") {
 		t.Fatal("il troncamento deve essere visibile nel log, non silenzioso")
 	}
 }
@@ -475,7 +475,7 @@ func TestFinishLogKeepsATailOfASuccessfulRun(t *testing.T) {
 	if !strings.Contains(string(data), "ULTIMA RIGA") {
 		t.Fatal("la coda del log deve contenere le ultime righe, che sono quelle che contano")
 	}
-	if !strings.Contains(string(data), "conservata solo la parte finale") {
+	if !strings.Contains(string(data), "resta solo la parte finale") {
 		t.Fatal("la riduzione va dichiarata, non fatta di nascosto")
 	}
 }

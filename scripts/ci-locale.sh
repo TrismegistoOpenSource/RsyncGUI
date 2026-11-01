@@ -43,6 +43,21 @@ esac
 if [ "${1:-}" != "--nella-copia" ]; then
   WS="$(pwd -P)"
   IMPRONTA="$(bash scripts/impronta.sh)"
+  # Niente eseguibili, librerie o binari di test nel sorgente: finirebbero nel
+  # commit (31/10/2026: un ifc.test.exe di "go test -c" era entrato nell'impronta).
+  compilato() {
+    case "$1" in *.exe|*.test|*.dll|*.so|*.dylib|*.o|*.a|*.pyc) return 0 ;; esac
+    case "$(head -c 4 "$1" | od -An -tx1 | tr -d ' \n')" in
+      7f454c46|cffaedfe|cefaedfe|feedfacf|feedface|cafebabe|4d5a*) return 0 ;;
+    esac
+    return 1
+  }
+  binari="$(bash scripts/impronta.sh --elenco | while IFS= read -r f; do
+    if compilato "$f"; then echo "$f"; fi
+  done)"
+  if [ -n "$binari" ]; then
+    echo "!!! FALLITO: nel sorgente ci sono file compilati, da togliere:"; echo "$binari"; exit 1
+  fi
   case "$SISTEMA" in
     linux) BASE="${XDG_CACHE_HOME:-$HOME/.cache}/ci-locale" ;;   # /tmp della VM Linux è in RAM
     # %TEMP% arriva come C:\...: il tar di Git Bash legge "C:" come un host

@@ -45,6 +45,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"rsyncgui/internal/lingua"
 	"runtime"
 	"sort"
 	"strings"
@@ -225,17 +226,17 @@ func leggiElenco(dati []byte) ([]voce, error) {
 			continue
 		}
 		if len(riga) < 67 || riga[64] != ' ' || riga[65] != ' ' {
-			return nil, fmt.Errorf("riga %d: formato non valido", n)
+			return nil, fmt.Errorf(lingua.T("riga %d: formato non valido", "line %d: invalid format", "línea %d: formato no válido"), n)
 		}
 		somma, p := strings.ToLower(riga[:64]), riga[66:]
 		if _, err := hex.DecodeString(somma); err != nil {
-			return nil, fmt.Errorf("riga %d: somma non valida", n)
+			return nil, fmt.Errorf(lingua.T("riga %d: somma non valida", "line %d: invalid checksum", "línea %d: suma no válida"), n)
 		}
 		if !percorsoSicuro(p) {
-			return nil, fmt.Errorf("riga %d: percorso non ammesso «%s»", n, p)
+			return nil, fmt.Errorf(lingua.T("riga %d: percorso non ammesso «%s»", "line %d: path not allowed «%s»", "línea %d: ruta no permitida «%s»"), n, p)
 		}
 		if visti[p] {
-			return nil, fmt.Errorf("riga %d: «%s» compare due volte", n, p)
+			return nil, fmt.Errorf(lingua.T("riga %d: «%s» compare due volte", "line %d: «%s» appears twice", "línea %d: «%s» aparece dos veces"), n, p)
 		}
 		visti[p] = true
 		out = append(out, voce{somma, p})
@@ -244,7 +245,7 @@ func leggiElenco(dati []byte) ([]voce, error) {
 		return nil, err
 	}
 	if len(out) == 0 {
-		return nil, errors.New("elenco vuoto")
+		return nil, errors.New(lingua.T("elenco vuoto", "empty list", "lista vacía"))
 	}
 	return out, nil
 }
@@ -299,17 +300,21 @@ func Verifica(ctx context.Context, c Configurazione) Stato {
 	dati, err := leggiElencoDelPacchetto(c.Radice)
 	if err != nil {
 		return Stato{
-			Esito:     EsitoNonVerificabile,
-			Titolo:    "Non verificabile (versione di sviluppo o pacchetto non confezionato)",
-			Dettaglio: "Questa copia non porta l'elenco dei file originali (" + NomeElenco + "): non c'è nulla con cui confrontarla.",
+			Esito: EsitoNonVerificabile,
+			Titolo: lingua.T("Non verificabile (versione di sviluppo o pacchetto non confezionato)",
+				"Cannot be checked (development version or unpackaged build)",
+				"No verificable (versión de desarrollo o paquete sin preparar)"),
+			Dettaglio: fmt.Sprintf(lingua.T("Questa copia non ha l'elenco dei file originali (%s): non c'è niente con cui confrontarla.",
+				"This copy has no list of the original files (%s): there is nothing to compare it with.",
+				"Esta copia no tiene la lista de los archivos originales (%s): no hay nada con qué compararla."), NomeElenco),
 		}
 	}
 	locale, err := leggiElenco(dati)
 	if err != nil {
 		return Stato{
 			Esito:     EsitoNonVerificabile,
-			Titolo:    "Non verificabile (elenco dei file illeggibile)",
-			Dettaglio: NomeElenco + ": " + err.Error() + ". Riscarica il programma dalla pagina delle release.",
+			Titolo:    lingua.T("Non verificabile (elenco dei file illeggibile)", "Cannot be checked (file list unreadable)", "No verificable (lista de archivos ilegible)"),
+			Dettaglio: NomeElenco + ": " + err.Error() + ". " + riscarica(),
 		}
 	}
 	if d, m := confronta(c.Radice, locale); len(d)+len(m) > 0 {
@@ -317,28 +322,33 @@ func Verifica(ctx context.Context, c Configurazione) Stato {
 	}
 
 	if c.Repo == "" {
-		return statoIntegro(len(locale), "repository privato",
-			"I file coincidono con l'elenco del pacchetto. Il repository delle release è privato: non c'è una firma pubblica da scaricare. Se il programma è installato con CentralHub, la firma la verifica CentralHub.")
+		return statoIntegro(len(locale), lingua.T("repository privato", "private repository", "repositorio privado"),
+			coincidono()+" "+lingua.T("Il repository delle release è privato: non c'è una firma pubblica da scaricare. Se il programma è installato con CentralHub, la firma la verifica CentralHub.",
+				"The release repository is private: there is no public signature to download. If the program is installed with CentralHub, CentralHub checks the signature.",
+				"El repositorio de versiones es privado: no hay ninguna firma pública que descargar. Si el programa se instaló con CentralHub, CentralHub comprueba la firma."))
 	}
 
 	if c.Avanzamento != nil {
-		c.Avanzamento(statoIntegro(len(locale), "verifica della firma in corso",
-			"I file coincidono con l'elenco del pacchetto; si sta controllando la firma della release."))
+		c.Avanzamento(statoIntegro(len(locale), lingua.T("verifica della firma in corso", "signature check running", "comprobación de la firma en curso"),
+			coincidono()+" "+lingua.T("Ora si controlla la firma della release.", "Now the release signature is checked.", "Ahora se comprueba la firma de la versión.")))
 	}
 	elenco, err := c.catenaVerificata(ctx)
 	switch {
 	case err == nil:
 	case errors.Is(err, errSenzaRete):
-		return statoIntegro(len(locale), "nessuna rete",
-			"I file coincidono con l'elenco del pacchetto; la firma della release si confermerà al prossimo avvio con la rete.")
+		return statoIntegro(len(locale), lingua.T("nessuna rete", "no network", "sin red"),
+			coincidono()+" "+lingua.T("La firma della release si conferma al prossimo avvio con la rete.", "The release signature is confirmed at the next start with a network.", "La firma de la versión se confirma en el próximo inicio con red."))
 	case errors.Is(err, errNonFirmata):
-		return statoIntegro(len(locale), "release non firmata",
-			"I file coincidono con l'elenco del pacchetto, ma la release non risulta firmata da chi pubblica ("+strings.TrimPrefix(err.Error(), errNonFirmata.Error()+": ")+").")
+		return statoIntegro(len(locale), lingua.T("release non firmata", "release not signed", "versión no firmada"),
+			coincidono()+" "+lingua.T("Ma la release non è firmata da chi pubblica", "But the release is not signed by the publisher", "Pero la versión no está firmada por quien publica")+
+				" ("+strings.TrimPrefix(err.Error(), errNonFirmata.Error()+": ")+").")
 	default:
 		return Stato{
-			Esito:       EsitoFirmaNonValida,
-			Titolo:      "Firma della release non valida",
-			Dettaglio:   err.Error() + ". Questa copia non è confermata come pubblicata da Trismegisto: riscaricala dalla pagina ufficiale delle release.",
+			Esito:  EsitoFirmaNonValida,
+			Titolo: lingua.T("Firma della release non valida", "Release signature not valid", "Firma de la versión no válida"),
+			Dettaglio: err.Error() + ". " + lingua.T("Questa copia non è confermata come pubblicata da Trismegisto: riscaricala dalla pagina ufficiale delle release.",
+				"This copy is not confirmed as published by Trismegisto: download it again from the official release page.",
+				"Esta copia no está confirmada como publicada por Trismegisto: descárgala de nuevo desde la página oficial de versiones."),
 			Controllati: len(locale),
 		}
 	}
@@ -346,29 +356,38 @@ func Verifica(ctx context.Context, c Configurazione) Stato {
 		return statoDiversi(len(elenco), d, m)
 	}
 	return Stato{
-		Esito:       EsitoIntegroFirmato,
-		Titolo:      "Integro e firmato da Trismegisto",
-		Dettaglio:   fmt.Sprintf("%d file coincidono con l'elenco firmato della release v%s.", len(elenco), c.Versione),
+		Esito:  EsitoIntegroFirmato,
+		Titolo: lingua.T("Integro e firmato da Trismegisto", "Intact and signed by Trismegisto", "Íntegro y firmado por Trismegisto"),
+		Dettaglio: fmt.Sprintf(lingua.T("%d file coincidono con l'elenco firmato della release v%s.", "%d files match the signed list of release v%s.", "%d archivos coinciden con la lista firmada de la versión v%s."),
+			len(elenco), c.Versione),
 		Controllati: len(elenco),
 	}
 }
 
 func statoIntegro(n int, motivo, dettaglio string) Stato {
-	return Stato{Esito: EsitoIntegro, Titolo: "Integro, firma non confermata (" + motivo + ")", Dettaglio: dettaglio, Controllati: n}
+	return Stato{Esito: EsitoIntegro, Titolo: lingua.T("Integro, firma non confermata", "Intact, signature not confirmed", "Íntegro, firma no confirmada") + " (" + motivo + ")", Dettaglio: dettaglio, Controllati: n}
+}
+
+func coincidono() string {
+	return lingua.T("I file coincidono con l'elenco del pacchetto.", "The files match the package list.", "Los archivos coinciden con la lista del paquete.")
+}
+
+func riscarica() string {
+	return lingua.T("Riscarica il programma dalla pagina delle release.", "Download the program again from the release page.", "Descarga el programa de nuevo desde la página de versiones.")
 }
 
 func statoDiversi(n int, diversi, mancano []string) Stato {
 	var parti []string
 	if len(diversi) > 0 {
-		parti = append(parti, "cambiati: "+elencoBreve(diversi))
+		parti = append(parti, lingua.T("cambiati: ", "changed: ", "cambiados: ")+elencoBreve(diversi))
 	}
 	if len(mancano) > 0 {
-		parti = append(parti, "mancanti: "+elencoBreve(mancano))
+		parti = append(parti, lingua.T("mancanti: ", "missing: ", "ausentes: ")+elencoBreve(mancano))
 	}
 	return Stato{
 		Esito:       EsitoDiversi,
-		Titolo:      "File diversi dall'originale",
-		Dettaglio:   strings.Join(parti, "; ") + ". Riscarica il programma dalla pagina delle release.",
+		Titolo:      lingua.T("File diversi dall'originale", "Files differ from the original", "Archivos distintos del original"),
+		Dettaglio:   strings.Join(parti, "; ") + ". " + riscarica(),
 		Controllati: n,
 		Diversi:     diversi,
 		Mancano:     mancano,
@@ -379,14 +398,14 @@ func elencoBreve(v []string) string {
 	if len(v) <= 4 {
 		return strings.Join(v, ", ")
 	}
-	return strings.Join(v[:4], ", ") + fmt.Sprintf(" e altri %d", len(v)-4)
+	return strings.Join(v[:4], ", ") + fmt.Sprintf(lingua.T(" e altri %d", " and %d more", " y %d más"), len(v)-4)
 }
 
 // Errori della catena: distinguono ciò che non è un problema (niente rete,
 // release non firmata) da ciò che lo è (firma sbagliata).
 var (
-	errSenzaRete  = errors.New("nessuna rete")
-	errNonFirmata = errors.New("release non firmata")
+	errSenzaRete  error = lingua.Errore{"nessuna rete", "no network", "sin red"}
+	errNonFirmata error = lingua.Errore{"release non firmata", "release not signed", "versión no firmada"}
 )
 
 func nonFirmata(formato string, a ...any) error {
@@ -454,7 +473,7 @@ func (c Configurazione) catenaVerificata(ctx context.Context) ([]voce, error) {
 		return nil, err
 	}
 	if !firma.Riconosce(string(sig)) {
-		return nil, nonFirmata("%s non è una firma di questo formato", firma.NomeFile)
+		return nil, nonFirmata(lingua.T("%s non è una firma di questo formato", "%s is not a signature of this format", "%s no es una firma de este formato"), firma.NomeFile)
 	}
 	if err := firma.Verifica(c.Repo, tag, somme, string(sig), c.Chiavi); err != nil {
 		return nil, err
@@ -467,12 +486,12 @@ func (c Configurazione) catenaVerificata(ctx context.Context) ([]voce, error) {
 	elenco, err := c.scarica(ctx, base+nome)
 	if err != nil {
 		if errors.Is(err, errNonFirmata) {
-			return nil, fmt.Errorf("la release firmata non ha %s", nome)
+			return nil, fmt.Errorf(lingua.T("la release firmata non ha %s", "the signed release has no %s", "la versión firmada no tiene %s"), nome)
 		}
 		return nil, err
 	}
 	if somma(string(elenco)) != atteso {
-		return nil, fmt.Errorf("%s non è quello coperto dalla firma", nome)
+		return nil, fmt.Errorf(lingua.T("%s non è quello coperto dalla firma", "%s is not the one covered by the signature", "%s no es el cubierto por la firma"), nome)
 	}
 	voci, err := leggiElenco(elenco)
 	if err != nil {
@@ -491,7 +510,7 @@ func sommaDi(somme []byte, nome string) (string, error) {
 			return strings.ToLower(riga[:64]), nil
 		}
 	}
-	return "", fmt.Errorf("la firma non copre %s", nome)
+	return "", fmt.Errorf(lingua.T("la firma non copre %s", "the signature does not cover %s", "la firma no cubre %s"), nome)
 }
 
 const tettoDownload = 8 << 20
@@ -514,7 +533,7 @@ func (c Configurazione) scarica(ctx context.Context, url string) ([]byte, error)
 	switch {
 	case r.StatusCode == http.StatusOK:
 	case r.StatusCode == http.StatusNotFound, r.StatusCode == http.StatusForbidden, r.StatusCode == http.StatusGone:
-		return nil, nonFirmata("%s non raggiungibile (HTTP %d)", path.Base(url), r.StatusCode)
+		return nil, nonFirmata(lingua.T("%s non raggiungibile (HTTP %d)", "%s not reachable (HTTP %d)", "%s no accesible (HTTP %d)"), path.Base(url), r.StatusCode)
 	default:
 		return nil, errSenzaRete
 	}

@@ -9,14 +9,14 @@
 package jobs
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
+	"rsyncgui/internal/lingua"
 )
 
 // ErrLocked means someone else holds the lock. It is a normal outcome, not a
 // failure: it is how "a job is already running" is discovered.
-var ErrLocked = errors.New("risorsa già in uso da un'altra esecuzione")
+var ErrLocked error = lingua.Errore{"Risorsa già in uso da un'altra copia.", "Resource already in use by another copy.", "Recurso ya en uso por otra copia."}
 
 // Lock is an advisory lock held on a file for as long as the owning process
 // lives. It is the answer to "is that job still running?".

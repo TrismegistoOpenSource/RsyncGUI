@@ -28,7 +28,7 @@ func (a *App) notify(message string) {
 	}
 	go func() {
 		if err := beeep.Notify(notifyTitle, message, ""); err != nil {
-			a.emitLog(fmt.Sprintf("(notifica di sistema non riuscita: %v)\n", err))
+			a.emitLog(fmt.Sprintf(tr("(notifica non riuscita: %v)\n", "(notification failed: %v)\n", "(notificación fallida: %v)\n"), err))
 		}
 	}()
 }
@@ -48,14 +48,14 @@ func (a *App) notifyForStatus(status, profileName, detail string) {
 func statusNotification(status, profileName, detail string) string {
 	switch status {
 	case "success":
-		return fmt.Sprintf("✓ %s — copia completata", profileName)
+		return fmt.Sprintf(tr("✓ %s — copia completata", "✓ %s — copy done", "✓ %s — copia completada"), profileName)
 	case "partial":
-		return fmt.Sprintf("⚠ %s — completata, ma alcuni file non sono stati copiati", profileName)
+		return fmt.Sprintf(tr("⚠ %s — completata, ma alcuni file non sono copiati", "⚠ %s — done, but some files are not copied", "⚠ %s — completada, pero algunos archivos no se han copiado"), profileName)
 	case "failed":
 		if detail != "" {
-			return fmt.Sprintf("✗ %s — fallita: %s", profileName, truncate(detail, 120))
+			return fmt.Sprintf(tr("✗ %s — fallita: %s", "✗ %s — failed: %s", "✗ %s — fallida: %s"), profileName, truncate(detail, 120))
 		}
-		return fmt.Sprintf("✗ %s — fallita", profileName)
+		return fmt.Sprintf(tr("✗ %s — fallita", "✗ %s — failed", "✗ %s — fallida"), profileName)
 	default:
 		return ""
 	}

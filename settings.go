@@ -4,10 +4,13 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"rsyncgui/internal/lingua"
 )
 
 // Settings are app preferences, kept in their own file.
@@ -26,6 +29,9 @@ type Settings struct {
 	// derived from these jobs, so this is also how long a profile keeps
 	// showing its last outcome.
 	HistoryRetentionHours int `json:"historyRetentionHours"`
+	// Language of the interface: "it", "en" or "es". Empty until the window
+	// picks one from the system language at first start.
+	Language string `json:"language"`
 }
 
 func defaultSettings() Settings { return Settings{DetachJobs: true, HistoryRetentionHours: 8} }
@@ -93,7 +99,7 @@ func (a *App) SetDetachJobs(on bool) error {
 func runLabel(list []SyncProfile) string {
 	switch {
 	case len(list) == 0:
-		return "Esecuzione"
+		return tr("Copia", "Copy", "Copia")
 	case len(list) == 1:
 		return list[0].Name
 	}
@@ -105,14 +111,53 @@ func runLabel(list []SyncProfile) string {
 		}
 	}
 	if tag != "" {
-		return fmt.Sprintf("Tag: %s", tag)
+		return fmt.Sprintf(tr("Gruppo: %s", "Group: %s", "Grupo: %s"), tag)
 	}
 	names := make([]string, 0, len(list))
 	for _, p := range list {
 		names = append(names, p.Name)
 	}
 	if len(names) > 3 {
-		return fmt.Sprintf("%s e altri %d", strings.Join(names[:3], ", "), len(names)-3)
+		return fmt.Sprintf(tr("%s e altri %d", "%s and %d more", "%s y %d más"), strings.Join(names[:3], ", "), len(names)-3)
 	}
 	return strings.Join(names, ", ")
+}
+
+// tr returns the text in the interface language (internal/lingua).
+func tr(it, en, es string) string { return lingua.T(it, en, es) }
+
+// SetLanguage switches the interface language and remembers it.
+func (a *App) SetLanguage(code string) error {
+	code = lingua.Valida(code)
+	lingua.Imposta(code)
+	a.mu.Lock()
+	a.settings.Language = code
+	s := a.settings
+	a.mu.Unlock()
+	return saveSettings(s)
+}
+
+// Messages written both by the in-window runner and by the supervisor.
+func msgSorgenteSaltata() string {
+	return tr("%s: cartella non disponibile, saltata: %s", "%s: folder not available, skipped: %s", "%s: carpeta no disponible, omitida: %s")
+}
+func msgNessunaSorgente() string {
+	return tr("%s: nessuna cartella disponibile, niente da copiare", "%s: no folder available, nothing to copy", "%s: ninguna carpeta disponible, nada que copiar")
+}
+func msgDestinazioneSaltata() string {
+	return tr("%s: destinazione non disponibile, saltata: %s", "%s: destination not available, skipped: %s", "%s: destino no disponible, omitido: %s")
+}
+func msgVerso() string      { return tr("→ verso %s\n", "→ to %s\n", "→ hacia %s\n") }
+func msgCompletato() string { return tr("Completato.\n", "Done.\n", "Completado.\n") }
+func msgParziale() string {
+	return tr("%s → %s: completata, ma alcuni file non sono copiati (vedi il registro)", "%s → %s: done, but some files are not copied (see the log)", "%s → %s: completada, pero algunos archivos no se han copiado (mira el registro)")
+}
+func msgErroreRsync() string {
+	return tr("%s → %s: rsync è terminato con un errore (codice %d)%s", "%s → %s: rsync ended with an error (code %d)%s", "%s → %s: rsync terminó con un error (código %d)%s")
+}
+func msgProtezioni() string {
+	return tr("Protezione dei nomi accentati non riuscita: %v", "Protection of accented names failed: %v", "Protección de los nombres con acentos fallida: %v")
+}
+func errRsyncMancante() error {
+	return errors.New(tr("rsync non trovato. Installalo per usare l'app.", "rsync not found. Install it to use the app.", "rsync no encontrado. Instálalo para usar la app."))
 }

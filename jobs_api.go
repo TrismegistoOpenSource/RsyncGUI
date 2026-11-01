@@ -123,14 +123,14 @@ func (a *App) AnyJobRunning() bool {
 // outlive this window.
 func (a *App) startDetached(label string, list []SyncProfile) (string, error) {
 	if len(list) == 0 {
-		return "", errors.New("nessuna destinazione da eseguire")
+		return "", errors.New(tr("Nessun profilo da avviare.", "No profile to start.", "Ningún perfil que iniciar."))
 	}
 	store, err := jobStore()
 	if err != nil {
 		return "", err
 	}
 	if jobs.IsHeld(store.RunningLockPath()) {
-		return "", errors.New("un'esecuzione è già in corso")
+		return "", errors.New(tr("Una copia è già in corso.", "A copy is already running.", "Ya hay una copia en curso."))
 	}
 	// The window itself may be busy with something the global lock does not
 	// see from here — a verify, or an in-window run with detach off.
@@ -138,7 +138,7 @@ func (a *App) startDetached(label string, list []SyncProfile) (string, error) {
 	windowBusy := a.busy
 	a.mu.Unlock()
 	if windowBusy {
-		return "", errors.New("un'operazione è già in corso in questa finestra")
+		return "", errors.New(tr("Un'operazione è già in corso.", "An operation is already running.", "Ya hay una operación en curso."))
 	}
 
 	st := jobs.State{
@@ -223,16 +223,16 @@ func (a *App) StopJob(jobID string) error {
 		if store.Live(st) {
 			// Il supervisore non ha ancora preso il lock: alla partenza
 			// cancellerebbe la richiesta come rimasta da un'esecuzione vecchia.
-			return errors.New("la copia sta ancora partendo: riprova fra un istante")
+			return errors.New(tr("La copia sta partendo. Riprova fra un istante.", "The copy is starting. Try again in a moment.", "La copia está empezando. Inténtalo de nuevo en un momento."))
 		}
-		return errors.New("questa esecuzione non è più in corso")
+		return errors.New(tr("Questa copia è già finita.", "This copy has already ended.", "Esta copia ya ha terminado."))
 	}
 	p, err := store.Paths(jobID)
 	if err != nil {
 		return err
 	}
 	if err := os.WriteFile(p.Stop, []byte("stop"), 0o644); err != nil {
-		return fmt.Errorf("impossibile chiedere l'interruzione: %w", err)
+		return fmt.Errorf(tr("Impossibile interrompere: %w", "Cannot stop: %w", "No se puede detener: %w"), err)
 	}
 	if st.PID > 0 {
 		_ = signalStop(st.PID) // acceleratore, non il meccanismo

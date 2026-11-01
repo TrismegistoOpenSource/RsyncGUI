@@ -169,7 +169,9 @@ func pcloudHint(exitCode int, sources []string, dest string) string {
 	if !anyPCloud(sources, dest) {
 		return ""
 	}
-	return " — accesso a pCloud non riuscito: se hai cambiato la password usa «Dimentica password» in «+ pCloud…» per inserirla di nuovo; con la verifica in due passaggi approva l'e-mail «New login attempt» e riprova"
+	return tr(" — accesso a pCloud non riuscito. Se hai cambiato la password, usa «Dimentica password» in «+ pCloud…». Con la verifica in due passaggi, approva l'e-mail «New login attempt» e riprova.",
+		" — pCloud login failed. If you changed the password, use «Forget password» in «+ pCloud…». With two-step verification, approve the «New login attempt» e-mail and try again.",
+		" — no se pudo acceder a pCloud. Si has cambiado la contraseña, usa «Olvidar contraseña» en «+ pCloud…». Con la verificación en dos pasos, aprueba el correo «New login attempt» y vuelve a intentarlo.")
 }
 
 // --- the askpass helper -------------------------------------------------------
@@ -271,11 +273,14 @@ func (a *App) pcloudSecretsFor(list []SyncProfile) map[string]string {
 func (a *App) PCloudLogin(userHost, password string, remember bool) (string, error) {
 	at := strings.LastIndex(userHost, "@")
 	if at <= 0 || password == "" {
-		return "", errors.New("inserisci la password dell'account pCloud")
+		return "", errors.New(tr("Scrivi la password di pCloud.", "Enter the pCloud password.", "Escribe la contraseña de pCloud."))
 	}
 	email, host := userHost[:at], strings.ToLower(userHost[at+1:])
+	if strings.HasPrefix(email, "-") {
+		return "", errors.New(tr("E-mail non valida.", "Invalid e-mail.", "Correo no válido."))
+	}
 	if host != pcloudHostUS && host != pcloudHostEU {
-		return "", errors.New("server pCloud sconosciuto")
+		return "", errors.New(tr("Server pCloud sconosciuto.", "Unknown pCloud server.", "Servidor pCloud desconocido."))
 	}
 	if err := checkPCloudLogin(email, host, password); err != nil {
 		return "", err
@@ -290,8 +295,9 @@ func (a *App) PCloudLogin(userHost, password string, remember bool) (string, err
 		return "", nil
 	}
 	if err := keyring.Set(keyringService, email, password); err != nil {
-		return "Accesso riuscito, ma la password non è stata salvata (" + err.Error() +
-			"): resta valida finché l'app è aperta e verrà richiesta di nuovo al prossimo avvio.", nil
+		return fmt.Sprintf(tr("Accesso riuscito, ma la password non è salvata (%v). Vale finché l'app è aperta.",
+			"Login done, but the password is not saved (%v). It stays valid while the app is open.",
+			"Acceso correcto, pero la contraseña no se ha guardado (%v). Vale mientras la app esté abierta."), err), nil
 	}
 	return "", nil
 }
@@ -301,21 +307,24 @@ func (a *App) PCloudLogin(userHost, password string, remember bool) (string, err
 func (a *App) PCloudForget(email string) error {
 	email = strings.TrimSpace(email)
 	if email == "" {
-		return errors.New("inserisci l'e-mail dell'account")
+		return errors.New(tr("Scrivi l'e-mail di pCloud.", "Enter the pCloud e-mail.", "Escribe el correo de pCloud."))
 	}
 	a.mu.Lock()
 	delete(a.pcloud, email)
 	a.mu.Unlock()
 	if err := keyring.Delete(keyringService, email); err != nil && !errors.Is(err, keyring.ErrNotFound) {
-		return fmt.Errorf("impossibile togliere la password dal portachiavi: %v", err)
+		return fmt.Errorf(tr("Impossibile togliere la password dal portachiavi: %v", "Cannot remove the password from the keychain: %v", "No se puede quitar la contraseña del llavero: %v"), err)
 	}
 	return nil
 }
 
 // PCloudSpec lets the editor build the stored string of a pCloud folder.
 func (a *App) PCloudSpec(region, email, folder string) (string, error) {
+	if strings.HasPrefix(strings.TrimSpace(email), "-") {
+		return "", errors.New(tr("E-mail non valida.", "Invalid e-mail.", "Correo no válido."))
+	}
 	if !strings.Contains(strings.TrimSpace(email), "@") {
-		return "", errors.New("inserisci l'e-mail dell'account pCloud")
+		return "", errors.New(tr("Scrivi l'e-mail di pCloud.", "Enter the pCloud e-mail.", "Escribe el correo de pCloud."))
 	}
 	return pcloudSpec(region, email, folder), nil
 }
@@ -325,11 +334,11 @@ func (a *App) PCloudSpec(region, email, folder string) (string, error) {
 func checkPCloudLogin(email, host, password string) error {
 	rsyncBin, err := exec.LookPath("rsync")
 	if err != nil {
-		return errors.New("rsync non trovato nel PATH: installalo per usare questa app")
+		return errRsyncMancante()
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	cmd := newRsyncCmd(ctx, rsyncBin, "--list-only", "-e", pcloudSSH(), email+"@"+host+":/")
+	cmd := newRsyncCmd(ctx, rsyncBin, "--list-only", "-e", pcloudSSH(), "--", email+"@"+host+":/")
 	env, err := askpassEnv(map[string]string{email: password}, email)
 	if err != nil {
 		return err
@@ -340,13 +349,13 @@ func checkPCloudLogin(email, host, password string) error {
 		return nil
 	}
 	if ctx.Err() != nil {
-		return errors.New("pCloud non ha risposto in tempo")
+		return errors.New(tr("pCloud non ha risposto in tempo.", "pCloud did not answer in time.", "pCloud no ha respondido a tiempo."))
 	}
 	detail := strings.TrimSpace(string(out))
 	if i := strings.LastIndex(detail, "\n"); i >= 0 {
 		detail = strings.TrimSpace(detail[i+1:])
 	}
-	return fmt.Errorf("accesso non riuscito (password errata, oppure approva l'e-mail «New login attempt» di pCloud e riprova)%s", suffixDetail(detail))
+	return fmt.Errorf(tr("Accesso non riuscito. La password è errata, oppure approva l'e-mail «New login attempt» di pCloud e riprova.%s", "Login failed. The password is wrong, or approve the pCloud «New login attempt» e-mail and try again.%s", "Acceso fallido. La contraseña es incorrecta, o aprueba el correo «New login attempt» de pCloud y vuelve a intentarlo.%s"), suffixDetail(detail))
 }
 
 func suffixDetail(d string) string {
@@ -414,7 +423,7 @@ func pcloudChildEnv(secrets map[string]string, sources []string, dest string) ([
 		names = append(names, e)
 	}
 	sort.Strings(names)
-	return nil, fmt.Errorf("una copia non può usare due account pCloud insieme (%s)", strings.Join(names, ", "))
+	return nil, fmt.Errorf(tr("Una copia non può usare due account pCloud (%s).", "A copy cannot use two pCloud accounts (%s).", "Una copia no puede usar dos cuentas de pCloud (%s)."), strings.Join(names, ", "))
 }
 
 // withSecretsCarrier adds the passwords to a supervisor's environment.

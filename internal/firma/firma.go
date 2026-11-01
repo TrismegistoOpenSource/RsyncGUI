@@ -13,7 +13,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
-	"fmt"
+	"rsyncgui/internal/lingua"
 	"strings"
 )
 
@@ -27,7 +27,7 @@ const prefisso = "centralhub-sums-v2\n"
 // un'altra, anche se chi attacca la ricarica insieme alle sue somme.
 func messaggio(repo, tag string, contenuto []byte) ([]byte, error) {
 	if repo == "" || tag == "" || strings.ContainsAny(repo+tag, "\r\n") {
-		return nil, errors.New("repository o tag non validi per la firma")
+		return nil, errors.New(lingua.T("Repository o tag non validi per la firma.", "Repository or tag not valid for the signature.", "Repositorio o etiqueta no válidos para la firma."))
 	}
 	return []byte(prefisso + "repo=" + strings.ToLower(repo) + "\ntag=" + tag + "\n---\n" + string(contenuto)), nil
 }
@@ -59,7 +59,7 @@ func Riconosce(firma string) bool {
 }
 
 // ErrNessunaChiave: nel programma non c'è nessuna chiave pubblica fidata.
-var ErrNessunaChiave = errors.New("in CentralHub non c'è nessuna chiave pubblica incorporata: non può verificare le firme")
+var ErrNessunaChiave error = lingua.Errore{"Nel programma non c'è nessuna chiave pubblica: non può verificare le firme.", "The program has no public key: it cannot check signatures.", "El programa no tiene ninguna clave pública: no puede comprobar firmas."}
 
 // Verifica controlla la firma contro tutte le chiavi fidate: basta una.
 func Verifica(repo, tag string, contenuto []byte, firma string, chiavi []ed25519.PublicKey) error {
@@ -68,7 +68,7 @@ func Verifica(repo, tag string, contenuto []byte, firma string, chiavi []ed25519
 	}
 	sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(firma))
 	if err != nil || len(sig) != ed25519.SignatureSize {
-		return errors.New("il file di firma non è una firma valida")
+		return errors.New(lingua.T("Il file di firma non è una firma valida.", "The signature file is not a valid signature.", "El archivo de firma no es una firma válida."))
 	}
 	msg, err := messaggio(repo, tag, contenuto)
 	if err != nil {
@@ -79,7 +79,7 @@ func Verifica(repo, tag string, contenuto []byte, firma string, chiavi []ed25519
 			return nil
 		}
 	}
-	return errors.New("la firma non corrisponde a nessuna chiave fidata: le somme di controllo non sono di chi pubblica questo programma")
+	return errors.New(lingua.T("La firma non corrisponde a nessuna chiave fidata: le somme di controllo non sono di chi pubblica il programma.", "The signature matches no trusted key: the checksums are not from the publisher of the program.", "La firma no coincide con ninguna clave de confianza: las sumas de control no son de quien publica el programa."))
 }
 
 // CodificaPubblica scrive una chiave pubblica in base64 (una riga di 44 caratteri).
@@ -89,7 +89,7 @@ func CodificaPubblica(k ed25519.PublicKey) string { return base64.StdEncoding.En
 func DecodificaPubblica(s string) (ed25519.PublicKey, error) {
 	b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(s))
 	if err != nil || len(b) != ed25519.PublicKeySize {
-		return nil, fmt.Errorf("chiave pubblica non valida")
+		return nil, errors.New(lingua.T("Chiave pubblica non valida.", "Invalid public key.", "Clave pública no válida."))
 	}
 	return ed25519.PublicKey(b), nil
 }
@@ -101,7 +101,7 @@ func CodificaPrivata(k ed25519.PrivateKey) string { return base64.StdEncoding.En
 func DecodificaPrivata(s string) (ed25519.PrivateKey, error) {
 	b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(s))
 	if err != nil || len(b) != ed25519.SeedSize {
-		return nil, fmt.Errorf("chiave privata non valida")
+		return nil, errors.New(lingua.T("Chiave privata non valida.", "Invalid private key.", "Clave privada no válida."))
 	}
 	return ed25519.NewKeyFromSeed(b), nil
 }

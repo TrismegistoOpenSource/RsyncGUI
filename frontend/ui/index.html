@@ -27,30 +27,34 @@
         </g>
       </svg>
       <span class="brand-name">RsyncGUI</span>
-      <span class="brand-version">3.0.1</span>
+      <span class="brand-version">3.1.0</span>
     </div>
     <div class="titlebar-actions" style="--wails-draggable:no-drag">
-      <button class="btn ghost" id="btn-verify" title="Controlla una cartella: trova i file che il sistema elenca ma non riesce davvero ad aprire (letto soltanto, non copia né modifica nulla)">
+      <button class="btn ghost" id="btn-verify"
+        title="Controlla che i file di una cartella si aprano. Non modifica niente."
+        data-title-en="Check that the files in a folder open. Changes nothing."
+        data-title-es="Comprueba que los archivos de una carpeta se abren. No cambia nada.">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M9 11l1.5 1.5L14 9"/></svg>
-        Verifica
+        <span data-en="Check" data-es="Comprobar">Verifica</span>
       </button>
-      <button class="btn ghost" id="btn-import" title="Importa configurazioni da file JSON">
+      <button class="btn ghost" id="btn-import">
         <svg viewBox="0 0 24 24"><path d="M12 3v10m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
-        Importa
+        <span data-en="Import" data-es="Importar">Importa</span>
       </button>
-      <button class="btn ghost" id="btn-export" title="Esporta configurazioni in un file JSON">
+      <button class="btn ghost" id="btn-export">
         <svg viewBox="0 0 24 24"><path d="M12 13V3m0 0L8 7m4-4l4 4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
-        Esporta
+        <span data-en="Export" data-es="Exportar">Esporta</span>
       </button>
-      <button class="btn ghost" id="btn-jobs" title="Copie in corso e recenti">
+      <button class="btn ghost" id="btn-jobs">
         <svg viewBox="0 0 24 24"><path d="M12 8v5l3 2"/><circle cx="12" cy="12" r="9"/></svg>
-        Attività
+        <span data-en="Activity" data-es="Actividad">Attività</span>
         <span class="jobs-badge" id="jobs-badge" hidden></span>
       </button>
-      <button class="btn ghost" id="btn-log" title="Mostra/nascondi log">
+      <button class="btn ghost" id="btn-log">
         <svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h10M4 19h16"/></svg>
-        Log
+        <span data-en="Log" data-es="Registro">Registro</span>
       </button>
+      <button class="btn ghost lang-btn" id="btn-lang" title="Lingua · Language · Idioma">IT</button>
     </div>
   </header>
 
@@ -60,22 +64,25 @@
         <div class="toolbar-left">
           <button class="btn primary" id="btn-add">
             <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-            Aggiungi
+            <span data-en="Add" data-es="Añadir">Aggiungi</span>
           </button>
           <button class="btn danger-ghost" id="btn-remove" disabled>
             <svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>
-            Rimuovi
+            <span data-en="Remove" data-es="Quitar">Rimuovi</span>
           </button>
         </div>
         <div class="toolbar-right">
           <div class="sort-toggle" id="sort-toggle">
-            <button data-mode="tag" class="active" title="Raggruppa per tag, in ordine alfabetico">
+            <button data-mode="tag" class="active">
               <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
-              Per tag
+              <span data-en="By group" data-es="Por grupo">Per gruppo</span>
             </button>
-            <button data-mode="manual" title="Ordina a mano trascinando le righe">
+            <button data-mode="manual"
+              title="Trascina le righe per cambiare l'ordine"
+              data-title-en="Drag the rows to change the order"
+              data-title-es="Arrastra las filas para cambiar el orden">
               <svg viewBox="0 0 24 24"><path d="M8 6h.01M8 12h.01M8 18h.01M16 6h.01M16 12h.01M16 18h.01"/></svg>
-              Manuale
+              <span data-en="Manual" data-es="Manual">Manuale</span>
             </button>
           </div>
           <div class="tag-chips" id="tag-chips"></div>
@@ -91,17 +98,18 @@
         <svg viewBox="0 0 24 24">
           <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
         </svg>
-        <p>Nessuna destinazione configurata.</p>
-        <p class="hint">Premi <strong>Aggiungi</strong> per creare la prima sincronizzazione.</p>
+        <p data-en="No profiles." data-es="Ningún perfil.">Nessun profilo.</p>
+        <p class="hint" data-en="Press &lt;strong&gt;Add&lt;/strong&gt; to create the first one."
+          data-es="Pulsa &lt;strong&gt;Añadir&lt;/strong&gt; para crear el primero.">Premi <strong>Aggiungi</strong> per creare il primo.</p>
       </div>
     </main>
 
     <aside class="log-panel" id="log-panel" hidden>
       <div class="log-header">
-        <span>Log</span>
+        <span data-en="Log" data-es="Registro">Registro</span>
         <div>
-          <button class="btn ghost small" id="btn-clear-log">Pulisci</button>
-          <button class="btn ghost small" id="btn-close-log">Chiudi</button>
+          <button class="btn ghost small" id="btn-clear-log" data-en="Clear" data-es="Vaciar">Svuota</button>
+          <button class="btn ghost small" id="btn-close-log" data-en="Close" data-es="Cerrar">Chiudi</button>
         </div>
       </div>
       <pre class="log-body" id="log-body"></pre>
@@ -109,107 +117,103 @@
   </div>
 
   <footer class="statusbar">
-    <span id="status-text">Pronto</span>
+    <span id="status-text"></span>
     <span id="integrity" class="integrity" hidden></span>
-    <span id="config-path" class="config-path" title=""></span>
   </footer>
 
   <div class="modal-overlay" id="modal" hidden>
     <div class="modal">
-      <h2 id="modal-title">Nuova destinazione</h2>
+      <h2 id="modal-title"></h2>
 
       <label class="field">
-        <span>Nome</span>
-        <input type="text" id="f-name" placeholder="Es. Backup documenti" />
+        <span data-en="Name" data-es="Nombre">Nome</span>
+        <input type="text" id="f-name" placeholder="Es. Documenti" data-ph-en="E.g. Documents" data-ph-es="P. ej. Documentos" />
       </label>
 
       <div class="field">
-        <span class="field-label">Sorgenti <em>(tutte copiate in ogni destinazione)</em></span>
+        <span class="field-label" data-en="Folders to copy" data-es="Carpetas que copiar">Cartelle da copiare</span>
         <div id="src-list" class="path-list"></div>
-        <button class="btn ghost small add-path" id="btn-add-src">+ Aggiungi sorgente</button>
+        <button class="btn ghost small add-path" id="btn-add-src" data-en="+ Add folder" data-es="+ Añadir carpeta">+ Aggiungi cartella</button>
       </div>
 
       <div class="field">
-        <span class="field-label">Destinazioni <em>(una copia per ciascuna, in sequenza)</em></span>
+        <span class="field-label" data-en="Destinations" data-es="Destinos">Destinazioni</span>
         <div id="dest-list" class="path-list"></div>
-        <button class="btn ghost small add-path" id="btn-add-dest">+ Aggiungi destinazione</button>
-        <button class="btn ghost small add-path" id="btn-add-pcloud" title="Copia su pCloud con rsync su SSH (porta 22). La password non va mai nei profili: la chiede alla prima copia e, se vuoi, la ricorda il portachiavi del sistema.">+ pCloud…</button>
+        <button class="btn ghost small add-path" id="btn-add-dest" data-en="+ Add destination" data-es="+ Añadir destino">+ Aggiungi destinazione</button>
+        <button class="btn ghost small add-path" id="btn-add-pcloud">+ pCloud…</button>
 
         <label class="recreate-row" id="recreate-row">
           <input type="checkbox" id="f-recreate" />
           <span class="recreate-led"></span>
           <span class="recreate-main">
-            <span class="recreate-name">Ricrea struttura</span>
+            <span class="recreate-name" data-en="Recreate the folder" data-es="Recrear la carpeta">Ricrea la cartella</span>
             <em class="recreate-example" id="recreate-example"></em>
           </span>
-          <span class="recreate-warn">se abilitata non spegnerla</span>
         </label>
       </div>
 
       <div class="field">
-        <span class="field-label">Tag <em>(opzionale — raggruppa più destinazioni per avviarle insieme, una alla volta)</em></span>
+        <span class="field-label"><span data-en="Group" data-es="Grupo">Gruppo</span>
+          <em data-en="(optional: profiles in the same group start together)" data-es="(opcional: los perfiles del mismo grupo empiezan juntos)">(facoltativo: i profili dello stesso gruppo partono insieme)</em></span>
         <div class="tag-input-wrap">
-          <input type="text" id="f-tag" placeholder="Es. backup-serale" autocomplete="off" />
+          <input type="text" id="f-tag" placeholder="Es. sera" data-ph-en="E.g. evening" data-ph-es="P. ej. noche" autocomplete="off" />
           <div class="tag-suggestions" id="tag-suggestions" hidden></div>
         </div>
       </div>
 
       <div class="options-grid">
-        <label class="switch-row"><span>Checksum <code>-c</code></span><input type="checkbox" id="f-checksum" /><i></i></label>
-        <label class="switch-row"><span>Elimina extra <code>--delete</code></span><input type="checkbox" id="f-delete" /><i></i></label>
-        <label class="switch-row"><span>Simulazione <code>-n</code></span><input type="checkbox" id="f-dryrun" /><i></i></label>
-        <label class="switch-row"><span>Comprimi <code>-z</code></span><input type="checkbox" id="f-compress" /><i></i></label>
-        <label class="switch-row"><span>Dettagliato <code>-v</code></span><input type="checkbox" id="f-verbose" /><i></i></label>
-        <label class="switch-row" title="Scrive direttamente sul file di destinazione invece di usare un temporaneo da rinominare. Utile su cloud e share di rete, dove la rinomina può fallire. Attenzione: se una copia si interrompe, il file resta parziale.">
-          <span>Scrittura diretta <code>--inplace</code></span><input type="checkbox" id="f-inplace" /><i></i>
+        <label class="switch-row"><span><span data-en="Compare content" data-es="Comparar contenido">Confronta il contenuto</span> <code>-c</code></span><input type="checkbox" id="f-checksum" /><i></i></label>
+        <label class="switch-row"><span><span data-en="Delete extra files" data-es="Eliminar archivos sobrantes">Elimina i file in più</span> <code>--delete</code></span><input type="checkbox" id="f-delete" /><i></i></label>
+        <label class="switch-row"><span><span data-en="Trial run" data-es="Prueba">Prova</span> <code>-n</code></span><input type="checkbox" id="f-dryrun" /><i></i></label>
+        <label class="switch-row"><span><span data-en="Compress" data-es="Comprimir">Comprimi</span> <code>-z</code></span><input type="checkbox" id="f-compress" /><i></i></label>
+        <label class="switch-row"><span><span data-en="Detailed log" data-es="Registro detallado">Registro dettagliato</span> <code>-v</code></span><input type="checkbox" id="f-verbose" /><i></i></label>
+        <label class="switch-row"
+          title="Scrive direttamente nel file finale. Utile su cloud e dischi di rete. Se la copia si interrompe, il file resta incompleto."
+          data-title-en="Writes straight into the final file. Useful on cloud and network disks. If the copy stops, the file stays incomplete."
+          data-title-es="Escribe directamente en el archivo final. Útil en la nube y en discos de red. Si la copia se detiene, el archivo queda incompleto.">
+          <span><span data-en="Direct write" data-es="Escritura directa">Scrittura diretta</span> <code>--inplace</code></span><input type="checkbox" id="f-inplace" /><i></i>
         </label>
       </div>
 
       <div class="field">
-        <span class="field-label">Esclusioni</span>
+        <span class="field-label" data-en="Exclusions" data-es="Exclusiones">Esclusioni</span>
         <div class="excludes-box">
           <label class="switch-row" id="sysex-row">
-            <span>File di sistema <em class="sysex-hint">.DS_Store, ._*, Thumbs.db, desktop.ini…</em></span>
+            <span><span data-en="System files" data-es="Archivos del sistema">File di sistema</span> <em class="sysex-hint">.DS_Store, ._*, Thumbs.db, desktop.ini…</em></span>
             <input type="checkbox" id="f-sysexcl" /><i></i>
           </label>
-          <input type="text" id="f-excludes" placeholder="Altre esclusioni, separate da virgola (es. node_modules, *.tmp)" />
+          <input type="text" id="f-excludes" placeholder="Altre esclusioni, separate da virgole (es. node_modules, *.tmp)"
+            data-ph-en="Other exclusions, comma-separated (e.g. node_modules, *.tmp)"
+            data-ph-es="Otras exclusiones, separadas por comas (p. ej. node_modules, *.tmp)" />
         </div>
       </div>
 
       <div class="modal-actions">
-        <button class="btn ghost" id="btn-cancel">Annulla</button>
-        <button class="btn primary" id="btn-save">Salva</button>
+        <button class="btn ghost" id="btn-cancel" data-en="Cancel" data-es="Cancelar">Annulla</button>
+        <button class="btn primary" id="btn-save" data-en="Save" data-es="Guardar">Salva</button>
       </div>
     </div>
   </div>
 
   <div class="modal-overlay" id="jobs-modal" hidden>
     <div class="modal jobs-modal">
-      <h2>Attività</h2>
-      <p class="jobs-hint">
-        Le copie proseguono anche a finestra chiusa. Delle copie riuscite resta la
-        parte finale del log e il riepilogo; di quelle fallite resta tutto.
-      </p>
+      <h2 data-en="Activity" data-es="Actividad">Attività</h2>
       <label class="switch-row jobs-setting">
-        <span>Continua le copie anche se chiudo la finestra</span>
+        <span data-en="Continue the copies when the window closes" data-es="Continuar las copias al cerrar la ventana">Continua le copie a finestra chiusa</span>
         <input type="checkbox" id="f-detach" /><i></i>
       </label>
       <div class="jobs-tools">
-        <label class="retention-field" title="All'apertura dell'app, le copie concluse più vecchie di questo limite vengono rimosse dalla cronologia (e i profili tornano senza esito)">
-          <span>Conserva la cronologia per</span>
+        <label class="retention-field">
+          <span data-en="Keep the history for" data-es="Conservar el historial durante">Conserva la cronologia per</span>
           <input type="number" id="f-retention" min="1" max="720" step="1" />
-          <span>ore</span>
+          <span data-en="hours" data-es="horas">ore</span>
         </label>
-        <button class="btn ghost small" id="btn-clear-history" title="Rimuove subito tutte le copie concluse dalla cronologia; quelle in corso restano">
-          Pulisci cronologia
-        </button>
-        <button class="btn ghost small" id="btn-rsync-info" title="Dove scaricare rsync per il tuo sistema">
-          Installare rsync
-        </button>
+        <button class="btn ghost small" id="btn-clear-history" data-en="Clear history" data-es="Vaciar historial">Svuota cronologia</button>
+        <button class="btn ghost small" id="btn-rsync-info" data-en="Install rsync" data-es="Instalar rsync">Installa rsync</button>
       </div>
       <div class="jobs-list" id="jobs-list"></div>
       <div class="modal-actions">
-        <button class="btn ghost" id="jobs-close">Chiudi</button>
+        <button class="btn ghost" id="jobs-close" data-en="Close" data-es="Cerrar">Chiudi</button>
       </div>
     </div>
   </div>
@@ -219,23 +223,22 @@
        nothing without it. Installing is the user's act, never ours. -->
   <div class="modal-overlay" id="rsync-modal" hidden>
     <div class="modal rsync-modal">
-      <h2>rsync non è incluso in quest'app</h2>
+      <h2 data-en="rsync not found" data-es="rsync no encontrado">rsync non trovato</h2>
       <div class="rsync-body" id="rsync-body">
-        <p>RsyncGUI è un'interfaccia: il lavoro vero lo fa <strong>rsync</strong>, che deve
-        essere installato sul sistema. Funziona sia con rsync GNU sia con openrsync
-        (preinstallato su macOS recenti).</p>
+        <p data-en="RsyncGUI uses &lt;strong&gt;rsync&lt;/strong&gt;, which you install separately. GNU rsync and openrsync both work."
+          data-es="RsyncGUI usa &lt;strong&gt;rsync&lt;/strong&gt;, que se instala aparte. Sirven tanto GNU rsync como openrsync.">RsyncGUI usa <strong>rsync</strong>, che va installato a parte. Vanno bene sia GNU rsync sia openrsync.</p>
         <div class="rsync-links">
           <button class="btn ghost" data-site="rsync">rsync (GNU) — rsync.samba.org</button>
-          <button class="btn ghost" data-site="openrsync">openrsync — progetto OpenBSD</button>
+          <button class="btn ghost" data-site="openrsync">openrsync — OpenBSD</button>
           <button class="btn ghost mac-only" data-site="homebrew">macOS — Homebrew</button>
           <button class="btn ghost win-only" data-site="cwrsync">Windows — cwRsync</button>
           <button class="btn ghost win-only" data-site="msys2">Windows — MSYS2</button>
         </div>
-        <p class="rsync-note">Su Linux di solito basta il gestore pacchetti:
-        <code>apt install rsync</code>, <code>dnf install rsync</code> o simili.</p>
+        <p class="rsync-note" data-en="Linux: use the package manager (e.g. &lt;code&gt;apt install rsync&lt;/code&gt;)."
+          data-es="Linux: usa el gestor de paquetes (p. ej. &lt;code&gt;apt install rsync&lt;/code&gt;).">Linux: usa il gestore dei pacchetti (es. <code>apt install rsync</code>).</p>
       </div>
       <div class="modal-actions">
-        <button class="btn primary" id="rsync-close">Ho capito</button>
+        <button class="btn primary" id="rsync-close" data-en="Close" data-es="Cerrar">Chiudi</button>
       </div>
     </div>
   </div>
@@ -251,7 +254,7 @@
         <input type="checkbox" id="confirm-check-input" /><i></i>
       </label>
       <div class="modal-actions">
-        <button class="btn ghost" id="confirm-cancel">Annulla</button>
+        <button class="btn ghost" id="confirm-cancel" data-en="Cancel" data-es="Cancelar">Annulla</button>
         <button class="btn danger" id="confirm-ok"></button>
       </div>
     </div>
@@ -262,52 +265,56 @@
        kept in memory, or in the system keychain if "Ricorda" is ticked). -->
   <div class="modal-overlay" id="pcloud-modal" hidden>
     <div class="modal confirm-modal">
-      <h2>Cartella su pCloud</h2>
+      <h2 data-en="pCloud folder" data-es="Carpeta de pCloud">Cartella su pCloud</h2>
       <label class="field">
-        <span>Server</span>
+        <span data-en="Server" data-es="Servidor">Server</span>
         <select id="pc-region">
-          <option value="eu">Europa — ersync.pcloud.com</option>
-          <option value="us">USA — rsync.pcloud.com</option>
+          <option value="eu" data-en="Europe — ersync.pcloud.com" data-es="Europa — ersync.pcloud.com">Europa — ersync.pcloud.com</option>
+          <option value="us" data-en="USA — rsync.pcloud.com" data-es="EE. UU. — rsync.pcloud.com">USA — rsync.pcloud.com</option>
         </select>
       </label>
       <label class="field">
-        <span>E-mail dell'account pCloud</span>
-        <input type="email" id="pc-email" autocomplete="off" placeholder="nome@esempio.it" />
+        <span data-en="pCloud e-mail" data-es="Correo de pCloud">E-mail pCloud</span>
+        <input type="email" id="pc-email" autocomplete="off" placeholder="nome@esempio.it" data-ph-en="name@example.com" data-ph-es="nombre@ejemplo.es" />
       </label>
       <label class="field">
-        <span>Cartella su pCloud</span>
-        <input type="text" id="pc-folder" autocomplete="off" placeholder="/Backup/Documenti" />
+        <span data-en="Folder" data-es="Carpeta">Cartella</span>
+        <input type="text" id="pc-folder" autocomplete="off" placeholder="/Backup/Documenti" data-ph-en="/Backup/Documents" data-ph-es="/Backup/Documentos" />
       </label>
-      <p class="rsync-note">La password non è mai nei profili né nell'esportazione: verrà chiesta alla prima copia
-      e, se vuoi, ricordata nel portachiavi del sistema. La cartella Crypto di pCloud non è raggiungibile.</p>
+      <p class="rsync-note" data-en="The password is asked at the first copy. The pCloud Crypto folder is not reachable."
+        data-es="La contraseña se pide en la primera copia. La carpeta Crypto de pCloud no es accesible.">La password viene chiesta alla prima copia. La cartella Crypto di pCloud non è raggiungibile.</p>
       <p class="rsync-note pc-error" id="pc-error" hidden></p>
       <div class="modal-actions">
-        <button class="btn ghost" id="pc-forget" title="Toglie dal portachiavi la password salvata di questa e-mail: alla prossima copia verrà richiesta di nuovo">Dimentica password</button>
-        <button class="btn ghost" id="pc-cancel">Annulla</button>
-        <button class="btn primary" id="pc-ok">Aggiungi</button>
+        <button class="btn ghost" id="pc-forget"
+          title="Toglie la password salvata per questa e-mail"
+          data-title-en="Removes the saved password for this e-mail"
+          data-title-es="Quita la contraseña guardada para este correo"
+          data-en="Forget password" data-es="Olvidar contraseña">Dimentica password</button>
+        <button class="btn ghost" id="pc-cancel" data-en="Cancel" data-es="Cancelar">Annulla</button>
+        <button class="btn primary" id="pc-ok" data-en="Add" data-es="Añadir">Aggiungi</button>
       </div>
     </div>
   </div>
 
   <div class="modal-overlay" id="pclogin-modal" hidden>
     <div class="modal confirm-modal">
-      <h2>Accedi a pCloud</h2>
+      <h2 data-en="Log in to pCloud" data-es="Acceder a pCloud">Accedi a pCloud</h2>
       <p class="rsync-note" id="pl-who"></p>
       <label class="field">
-        <span>Password</span>
+        <span data-en="Password" data-es="Contraseña">Password</span>
         <input type="password" id="pl-password" autocomplete="off" />
       </label>
       <label class="switch-row">
-        <span>Ricorda la password <em class="sysex-hint">nel portachiavi del sistema</em></span>
+        <span><span data-en="Remember the password" data-es="Recordar la contraseña">Ricorda la password</span>
+          <em class="sysex-hint" data-en="in the system keychain" data-es="en el llavero del sistema">nel portachiavi del sistema</em></span>
         <input type="checkbox" id="pl-remember" checked /><i></i>
       </label>
-      <p class="rsync-note">Se la ricordi, la custodisce il sistema (Keychain, Gestione credenziali, portachiavi di Linux):
-      non finisce mai nei profili né nell'esportazione. Con la verifica in due passaggi, la prima volta
-      approva l'e-mail «New login attempt» di pCloud.</p>
+      <p class="rsync-note" data-en="With two-step verification, the first time approve the pCloud «New login attempt» e-mail."
+        data-es="Con la verificación en dos pasos, la primera vez aprueba el correo «New login attempt» de pCloud.">Con la verifica in due passaggi, la prima volta approva l'e-mail «New login attempt» di pCloud.</p>
       <p class="rsync-note pc-error" id="pl-error" hidden></p>
       <div class="modal-actions">
-        <button class="btn ghost" id="pl-cancel">Annulla</button>
-        <button class="btn primary" id="pl-ok">Accedi</button>
+        <button class="btn ghost" id="pl-cancel" data-en="Cancel" data-es="Cancelar">Annulla</button>
+        <button class="btn primary" id="pl-ok"></button>
       </div>
     </div>
   </div>

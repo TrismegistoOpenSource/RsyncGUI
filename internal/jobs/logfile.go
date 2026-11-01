@@ -5,6 +5,7 @@ package jobs
 import (
 	"bytes"
 	"os"
+	"rsyncgui/internal/lingua"
 	"sync"
 )
 
@@ -115,7 +116,7 @@ func (w *LogWriter) compact() error {
 
 	var buf bytes.Buffer
 	buf.Write(head)
-	buf.WriteString("\n⋯ parte centrale del log omessa per non riempire il disco ⋯\n\n")
+	buf.WriteString(lingua.T("\n⋯ parte centrale del registro omessa per non riempire il disco ⋯\n\n", "\n⋯ middle of the log left out to save disk space ⋯\n\n", "\n⋯ parte central del registro omitida para no llenar el disco ⋯\n\n"))
 	buf.Write(tail)
 
 	tmp := name + ".tmp"

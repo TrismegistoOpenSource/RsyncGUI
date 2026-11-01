@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"rsyncgui/internal/jobs"
+	"rsyncgui/internal/lingua"
 )
 
 type SyncOptions struct {
@@ -160,8 +161,9 @@ type AppState struct {
 	// DetachJobs mirrors the setting: copies keep going when the window is
 	// closed. On by default — it is the point of 2.3 — but reversible for
 	// anyone who would rather a job die with the window that started it.
-	DetachJobs            bool `json:"detachJobs"`
-	HistoryRetentionHours int  `json:"historyRetentionHours"`
+	DetachJobs            bool   `json:"detachJobs"`
+	HistoryRetentionHours int    `json:"historyRetentionHours"`
+	Language              string `json:"language"`
 }
 
 type App struct {
@@ -210,6 +212,7 @@ func (a *App) startup(ctx context.Context) {
 	a.load()
 	a.mu.Lock()
 	a.settings = loadSettings()
+	lingua.Imposta(a.settings.Language)
 	a.mu.Unlock()
 	// Old logs and finished jobs are cleared out on the way in: a handful of
 	// stats over a small directory, cheaper than any scheduling would be.
@@ -310,6 +313,7 @@ func (a *App) GetState() AppState {
 		Busy:                  a.busy,
 		DetachJobs:            a.settings.DetachJobs,
 		HistoryRetentionHours: a.settings.HistoryRetentionHours,
+		Language:              a.settings.Language,
 	}
 }
 
@@ -324,17 +328,60 @@ func cleanList(list []string) []string {
 	return out
 }
 
-func (a *App) SaveProfile(p SyncProfile) ([]SyncProfile, error) {
+// cleanProfile tidies a profile and refuses one that cannot run safely. Saved
+// and imported profiles both pass through here.
+func cleanProfile(p SyncProfile) (SyncProfile, error) {
 	p.Name = strings.TrimSpace(p.Name)
 	p.Tag = strings.TrimSpace(p.Tag)
 	p.Sources = cleanList(p.Sources)
 	p.Destinations = cleanList(p.Destinations)
 	p.Options.CustomExcludes = cleanList(p.Options.CustomExcludes)
 	if len(p.Sources) == 0 || len(p.Destinations) == 0 {
-		return nil, errors.New("serve almeno una sorgente e una destinazione")
+		return p, errors.New(tr("Serve almeno una cartella da copiare e una destinazione.", "You need at least one folder to copy and one destination.", "Se necesita al menos una carpeta que copiar y un destino."))
+	}
+	if err := refuseOptionPaths(append(append([]string{}, p.Sources...), p.Destinations...)...); err != nil {
+		return p, err
 	}
 	if p.Name == "" {
 		p.Name = filepath.Base(strings.TrimRight(p.Sources[0], "/\\"))
+	}
+	return p, nil
+}
+
+// pathIsOption reports a path that rsync or ssh could read as an option. A
+// shared profile with a source like "--rsh=…" (or a remote host "-o…") would
+// otherwise run a command, and with pCloud receive the password too.
+//
+// GNU rsync finds the host after the last "@" and inside "[…]", and does not
+// stop at "\": so any "-" right after "@" or "[" is refused, wherever it is.
+// A local folder named like that is refused too: rare, and the message says why.
+// A leading "@" is refused for Cygwin rsync on Windows, which reads "@file" as
+// a file of arguments.
+func pathIsOption(path string) bool {
+	for _, p := range []string{path, pcloudNormalize(path)} {
+		if strings.HasPrefix(p, "-") || strings.HasPrefix(p, "@") ||
+			strings.Contains(p, "@-") || strings.Contains(p, "[-") {
+			return true
+		}
+	}
+	return false
+}
+
+// refuseOptionPaths is the same check at the moment of the copy: profiles.json
+// and job files written by an older version never went through cleanProfile.
+func refuseOptionPaths(paths ...string) error {
+	for _, path := range paths {
+		if pathIsOption(path) {
+			return fmt.Errorf(tr("Percorso non valido: %s. Non può iniziare con «-» o «@» né avere «-» dopo «@» o «[».", "Invalid path: %s. It cannot start with «-» or «@» or have «-» after «@» or «[».", "Ruta no válida: %s. No puede empezar por «-» o «@» ni tener «-» tras «@» o «[»."), path)
+		}
+	}
+	return nil
+}
+
+func (a *App) SaveProfile(p SyncProfile) ([]SyncProfile, error) {
+	p, err := cleanProfile(p)
+	if err != nil {
+		return nil, err
 	}
 
 	a.mu.Lock()
@@ -439,14 +486,19 @@ func (a *App) ChooseDirectory(title string) (string, error) {
 	})
 }
 
+// exportName carries the date, so two exports do not get mixed up.
+func exportName(when time.Time) string {
+	return "RsyncGUI-profili-" + when.Format("2006-01-02") + ".json"
+}
+
 // ExportProfiles writes the current list to a user-chosen JSON file,
 // starting from the app's own config folder so the location is obvious.
 func (a *App) ExportProfiles() (string, error) {
 	dir, _ := configDir()
 	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		Title:            "Esporta configurazioni",
+		Title:            tr("Esporta i profili", "Export profiles", "Exportar perfiles"),
 		DefaultDirectory: dir,
-		DefaultFilename:  "RsyncGUI-profili.json",
+		DefaultFilename:  exportName(time.Now()),
 		Filters:          []runtime.FileFilter{{DisplayName: "JSON", Pattern: "*.json"}},
 	})
 	if err != nil || path == "" {
@@ -464,29 +516,62 @@ func (a *App) ExportProfiles() (string, error) {
 	return path, nil
 }
 
+// ImportResult says how many profiles an import added and how many it replaced.
+type ImportResult struct {
+	Added    int `json:"added"`
+	Replaced int `json:"replaced"`
+}
+
 // ImportProfiles merges profiles from a chosen file: same id overwrites,
 // new ids are appended — importing an old export never duplicates entries.
-func (a *App) ImportProfiles() (int, error) {
+// It returns nil when the user closes the dialog.
+func (a *App) ImportProfiles() (*ImportResult, error) {
 	dir, _ := configDir()
 	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
-		Title:            "Importa configurazioni",
+		Title:            tr("Importa i profili", "Import profiles", "Importar perfiles"),
 		DefaultDirectory: dir,
 		Filters:          []runtime.FileFilter{{DisplayName: "JSON", Pattern: "*.json"}},
 	})
 	if err != nil || path == "" {
-		return -1, err
+		return nil, err
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return -1, err
+		return nil, err
 	}
 	var imported []SyncProfile
 	if err := json.Unmarshal(data, &imported); err != nil {
-		return -1, fmt.Errorf("file non valido: %w", err)
+		return nil, fmt.Errorf(tr("File non valido: %w", "Invalid file: %w", "Archivo no válido: %w"), err)
+	}
+	res, err := a.mergeProfiles(imported)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.save(); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// mergeProfiles checks every imported profile like SaveProfile does: one bad
+// profile refuses the whole file, so nothing half-imported is left behind.
+func (a *App) mergeProfiles(imported []SyncProfile) (ImportResult, error) {
+	clean := make([]SyncProfile, 0, len(imported))
+	for _, p := range imported {
+		c, err := cleanProfile(p)
+		if err != nil {
+			return ImportResult{}, fmt.Errorf("%s: %w", p.Name, err)
+		}
+		if c.ID == "" {
+			c.ID = strings.ToUpper(uuid.NewString())
+		}
+		clean = append(clean, c)
 	}
 
+	var res ImportResult
 	a.mu.Lock()
-	for _, p := range imported {
+	defer a.mu.Unlock()
+	for _, p := range clean {
 		replaced := false
 		for i := range a.profiles {
 			if a.profiles[i].ID == p.ID {
@@ -495,22 +580,20 @@ func (a *App) ImportProfiles() (int, error) {
 				break
 			}
 		}
-		if !replaced {
+		if replaced {
+			res.Replaced++
+		} else {
 			a.profiles = append(a.profiles, p)
+			res.Added++
 		}
 	}
-	a.mu.Unlock()
-
-	if err := a.save(); err != nil {
-		return -1, err
-	}
-	return len(imported), nil
+	return res, nil
 }
 
 func (a *App) RunOne(id string) error {
 	target, ok := a.profileByID(id)
 	if !ok {
-		return errors.New("destinazione non trovata")
+		return errors.New(tr("Profilo non trovato.", "Profile not found.", "Perfil no encontrado."))
 	}
 	return a.enqueue([]SyncProfile{target})
 }
@@ -537,7 +620,7 @@ func (a *App) RunTag(tag string) error {
 	}
 	a.mu.Unlock()
 	if len(list) == 0 {
-		return errors.New("nessuna destinazione con questo tag")
+		return errors.New(tr("Nessun profilo in questo gruppo.", "No profile in this group.", "Ningún perfil en este grupo."))
 	}
 	return a.enqueue(list)
 }
@@ -553,7 +636,7 @@ func (a *App) RunUntagged() error {
 	}
 	a.mu.Unlock()
 	if len(list) == 0 {
-		return errors.New("nessuna destinazione senza tag")
+		return errors.New(tr("Nessun profilo senza gruppo.", "No profile without a group.", "Ningún perfil sin grupo."))
 	}
 	return a.enqueue(list)
 }
@@ -620,14 +703,15 @@ func restorePlan(p SyncProfile) RestorePlan {
 	plan := RestorePlan{ProfileName: p.Name, ProfileHasDelete: p.Options.Delete}
 
 	if len(p.Sources) != 1 || len(p.Destinations) != 1 {
-		plan.Reason = "Il ripristino è disponibile solo sui profili con una sola sorgente e una sola destinazione: " +
-			"con più percorsi le copie si mescolano nella destinazione e non è più possibile sapere da dove veniva ogni file."
+		plan.Reason = tr("Il ripristino funziona solo con una cartella da copiare e una destinazione.",
+			"Restore works only with one folder to copy and one destination.",
+			"La restauración solo funciona con una carpeta que copiar y un destino.")
 		return plan
 	}
 
 	source, dest := p.Sources[0], p.Destinations[0]
 	if source == "" || dest == "" {
-		plan.Reason = "Il profilo non ha una sorgente e una destinazione valide."
+		plan.Reason = tr("Il profilo non ha percorsi validi.", "The profile has no valid paths.", "El perfil no tiene rutas válidas.")
 		return plan
 	}
 
@@ -651,7 +735,7 @@ func (a *App) RestorePlanFor(id string) (RestorePlan, error) {
 			return restorePlan(p), nil
 		}
 	}
-	return RestorePlan{}, errors.New("destinazione non trovata")
+	return RestorePlan{}, errors.New(tr("Profilo non trovato.", "Profile not found.", "Perfil no encontrado."))
 }
 
 // RunRestore copies the backup back over the original: destination → source.
@@ -663,7 +747,7 @@ func (a *App) RestorePlanFor(id string) (RestorePlan, error) {
 func (a *App) RunRestore(id string, withDelete bool) error {
 	target, ok := a.profileByID(id)
 	if !ok {
-		return errors.New("destinazione non trovata")
+		return errors.New(tr("Profilo non trovato.", "Profile not found.", "Perfil no encontrado."))
 	}
 
 	plan := restorePlan(target)
@@ -671,7 +755,7 @@ func (a *App) RunRestore(id string, withDelete bool) error {
 		return errors.New(plan.Reason)
 	}
 	if !sourceAvailable(plan.From) {
-		return fmt.Errorf("il backup da cui ripristinare non è raggiungibile: %s", plan.From)
+		return fmt.Errorf(tr("Il backup non è raggiungibile: %s", "The backup is not reachable: %s", "La copia de seguridad no está accesible: %s"), plan.From)
 	}
 	// Restoring from an empty backup is almost certainly a mistake (wrong
 	// volume, or a destination that was never written). Harmless without
@@ -679,7 +763,7 @@ func (a *App) RunRestore(id string, withDelete bool) error {
 	if withDelete {
 		empty, err := dirLooksEmpty(plan.From)
 		if err == nil && empty {
-			return fmt.Errorf("il backup %s risulta vuoto: un ripristino con eliminazione svuoterebbe %s", plan.From, plan.To)
+			return fmt.Errorf(tr("Il backup %s è vuoto: con l'eliminazione svuoterebbe %s.", "The backup %s is empty: with deletion it would empty %s.", "La copia de seguridad %s está vacía: con la eliminación vaciaría %s."), plan.From, plan.To)
 		}
 	}
 
@@ -692,7 +776,7 @@ func (a *App) RunRestore(id string, withDelete bool) error {
 
 	restoreProfile := SyncProfile{
 		ID:           target.ID,
-		Name:         target.Name + " (ripristino)",
+		Name:         target.Name + tr(" (ripristino)", " (restore)", " (restauración)"),
 		Sources:      []string{strings.TrimRight(plan.From, "/") + "/"},
 		Destinations: []string{plan.To},
 		Tag:          target.Tag,
@@ -793,7 +877,7 @@ func (a *App) acquireRunningGate() (*jobs.Lock, error) {
 	}
 	gate, err := jobs.TryLock(store.RunningLockPath())
 	if err != nil {
-		return nil, errors.New("una copia è in corso: attendi che finisca prima di verificare")
+		return nil, errors.New(tr("Una copia è in corso. Aspetta che finisca.", "A copy is running. Wait until it ends.", "Hay una copia en curso. Espera a que termine."))
 	}
 	return gate, nil
 }
@@ -816,7 +900,7 @@ func (a *App) OpenRsyncSite(key string) error {
 	}
 	url, ok := sites[key]
 	if !ok {
-		return errors.New("sito non riconosciuto")
+		return errors.New(tr("Sito non riconosciuto.", "Unknown site.", "Sitio desconocido."))
 	}
 	runtime.BrowserOpenURL(a.ctx, url)
 	return nil
@@ -890,7 +974,7 @@ func (a *App) beginRun(busyMsg string) (context.Context, func(), error) {
 }
 
 func (a *App) enqueueInWindow(list []SyncProfile) error {
-	runCtx, done, err := a.beginRun("un'esecuzione è già in corso")
+	runCtx, done, err := a.beginRun(tr("Una copia è già in corso.", "A copy is already running.", "Ya hay una copia en curso."))
 	if err != nil {
 		return err
 	}
@@ -935,14 +1019,14 @@ func (a *App) enqueueInWindow(list []SyncProfile) error {
 
 		switch {
 		case runCtx.Err() != nil:
-			a.emitLog("\n⛔ Interrotto. Le copie non ancora eseguite sono state annullate.\n")
+			a.emitLog(tr("\n⛔ Interrotto. Le copie in coda sono annullate.\n", "\n⛔ Stopped. The queued copies are cancelled.\n", "\n⛔ Detenido. Las copias en cola se han cancelado.\n"))
 		case len(allIssues) > 0:
-			a.emitLog("\n─── Riepilogo problemi ───\n")
+			a.emitLog(tr("\n─── Problemi ───\n", "\n─── Problems ───\n", "\n─── Problemas ───\n"))
 			for _, issue := range allIssues {
 				a.emitLog("• " + issue + "\n")
 			}
 		default:
-			a.emitLog("\nTutto completato senza problemi.\n")
+			a.emitLog(tr("\nTutto completato senza problemi.\n", "\nAll done, no problems.\n", "\nTodo completado sin problemas.\n"))
 		}
 	}()
 	return nil
@@ -956,9 +1040,9 @@ func (a *App) Abort() error {
 	a.mu.Unlock()
 
 	if !busy || cancel == nil {
-		return errors.New("nessuna esecuzione in corso")
+		return errors.New(tr("Nessuna copia in corso.", "No copy is running.", "No hay ninguna copia en curso."))
 	}
-	a.emitLog("\n⛔ Interruzione richiesta…\n")
+	a.emitLog(tr("\n⛔ Interruzione…\n", "\n⛔ Stopping…\n", "\n⛔ Deteniendo…\n"))
 	cancel()
 	return nil
 }
@@ -971,7 +1055,7 @@ func (a *App) Abort() error {
 // runs in the background like a sync (shares the same busy/log/Abort).
 func (a *App) VerifyFolder(root string) error {
 	// Verification shares the one-at-a-time gate with syncs (see beginRun).
-	runCtx, done, err := a.beginRun("un'operazione è già in corso")
+	runCtx, done, err := a.beginRun(tr("Un'operazione è già in corso.", "An operation is already running.", "Ya hay una operación en curso."))
 	if err != nil {
 		return err
 	}
@@ -980,16 +1064,16 @@ func (a *App) VerifyFolder(root string) error {
 		a.emitEvent("run:busy", true)
 		defer done()
 
-		a.emitLog(fmt.Sprintf("\n═══ Verifica: %s ═══\n", root))
+		a.emitLog(fmt.Sprintf(tr("\n═══ Verifica: %s ═══\n", "\n═══ Check: %s ═══\n", "\n═══ Comprobación: %s ═══\n"), root))
 		scanned, broken := a.verifyWalk(runCtx, root)
 
 		switch {
 		case runCtx.Err() != nil:
-			a.emitLog(fmt.Sprintf("\n⛔ Verifica interrotta dopo %d file controllati.\n", scanned))
+			a.emitLog(fmt.Sprintf(tr("\n⛔ Verifica interrotta dopo %d file.\n", "\n⛔ Check stopped after %d files.\n", "\n⛔ Comprobación detenida tras %d archivos.\n"), scanned))
 		case len(broken) == 0:
-			a.emitLog(fmt.Sprintf("\n✓ %d file controllati, tutti apribili.\n", scanned))
+			a.emitLog(fmt.Sprintf(tr("\n✓ %d file controllati: tutti si aprono.\n", "\n✓ %d files checked: all open.\n", "\n✓ %d archivos comprobados: todos se abren.\n"), scanned))
 		default:
-			a.emitLog(fmt.Sprintf("\n─── %d di %d file non apribili (elencati sopra) ───\n", len(broken), scanned))
+			a.emitLog(fmt.Sprintf(tr("\n─── %d file su %d non si aprono (elenco sopra) ───\n", "\n─── %d of %d files do not open (list above) ───\n", "\n─── %d de %d archivos no se abren (lista arriba) ───\n"), len(broken), scanned))
 		}
 	}()
 	return nil
@@ -1016,7 +1100,7 @@ func (a *App) verifyWalk(runCtx context.Context, root string) (scanned int, brok
 
 		scanned++
 		if time.Since(lastReport) > 2*time.Second {
-			a.emitLog(fmt.Sprintf("  …%d file controllati\n", scanned))
+			a.emitLog(fmt.Sprintf(tr("  …%d file controllati\n", "  …%d files checked\n", "  …%d archivos comprobados\n"), scanned))
 			lastReport = time.Now()
 		}
 
@@ -1107,13 +1191,13 @@ func (a *App) runProfile(runCtx context.Context, p SyncProfile) (completed int, 
 		if sourceAvailable(s) {
 			srcs = append(srcs, s)
 		} else {
-			msg := fmt.Sprintf("%s: sorgente non disponibile, saltata: %s", p.Name, s)
+			msg := fmt.Sprintf(msgSorgenteSaltata(), p.Name, s)
 			issues = append(issues, msg)
 			a.emitLog("⚠ " + msg + "\n")
 		}
 	}
 	if len(srcs) == 0 {
-		msg := fmt.Sprintf("%s: nessuna sorgente disponibile, nulla da copiare", p.Name)
+		msg := fmt.Sprintf(msgNessunaSorgente(), p.Name)
 		issues = append(issues, msg)
 		a.emitLog("⚠ " + msg + "\n")
 		return 0, issues
@@ -1125,13 +1209,13 @@ func (a *App) runProfile(runCtx context.Context, p SyncProfile) (completed int, 
 			return completed, issues
 		}
 		if !destAvailable(dest) {
-			msg := fmt.Sprintf("%s: destinazione non disponibile, saltata: %s", p.Name, dest)
+			msg := fmt.Sprintf(msgDestinazioneSaltata(), p.Name, dest)
 			issues = append(issues, msg)
 			a.emitLog("⚠ " + msg + "\n")
 			continue
 		}
 		if len(p.Destinations) > 1 {
-			a.emitLog(fmt.Sprintf("→ verso %s\n", dest))
+			a.emitLog(fmt.Sprintf(msgVerso(), dest))
 		}
 
 		exitCode, err := a.execRsync(runCtx, p.Options, srcs, dest)
@@ -1147,18 +1231,18 @@ func (a *App) runProfile(runCtx context.Context, p SyncProfile) (completed int, 
 			a.emitLog("✗ " + msg + "\n")
 		case exitCode == 0:
 			completed++
-			a.emitLog("Completato.\n")
+			a.emitLog(msgCompletato())
 		case isPartialTransferExitCode(exitCode):
 			// The bulk of the data did arrive; rsync itself skipped the rest
 			// and kept going (typical of a network/cloud mount driver that
 			// lists a file but then refuses to open it). Counts as completed,
 			// not failed — the log above has the exact file(s) it skipped.
 			completed++
-			msg := fmt.Sprintf("%s → %s: completata con uno o più file non trasferibili (dettagli nel log sopra)", p.Name, dest)
+			msg := fmt.Sprintf(msgParziale(), p.Name, dest)
 			issues = append(issues, msg)
 			a.emitLog("⚠ " + msg + "\n")
 		default:
-			msg := fmt.Sprintf("%s → %s: rsync terminato con errore (exit %d)%s", p.Name, dest, exitCode, pcloudHint(exitCode, srcs, dest))
+			msg := fmt.Sprintf(msgErroreRsync(), p.Name, dest, exitCode, pcloudHint(exitCode, srcs, dest))
 			issues = append(issues, msg)
 			a.emitLog("✗ " + msg + "\n")
 		}
@@ -1259,6 +1343,8 @@ func rsyncArgs(opts SyncOptions, sources []string, dest, protectRules string) []
 	//
 	// The slash rule works on the path as rsync will see it (on Windows
 	// "C:\A\" becomes "/proc/cygdrive/c/A/"), the stat on the local one.
+	// "--": from here on everything is a path, never an option.
+	args = append(args, "--")
 	for _, local := range sources {
 		src := rsyncPath(pcloudNormalize(local))
 		if opts.RecreateStructure {
@@ -1291,14 +1377,17 @@ func isPartialTransferExitCode(code int) bool {
 // for the "some files skipped" case), and err is set only when the process
 // itself never produced one (missing binary, failed to start).
 func (a *App) execRsync(runCtx context.Context, opts SyncOptions, sources []string, dest string) (exitCode int, err error) {
+	if err := refuseOptionPaths(append(append([]string{}, sources...), dest)...); err != nil {
+		return -1, err
+	}
 	rsyncBin, err := exec.LookPath("rsync")
 	if err != nil {
-		return -1, errors.New("rsync non trovato nel PATH: installalo per usare questa app")
+		return -1, errRsyncMancante()
 	}
 
 	protectRules, cleanup, err := writeTwinProtectRules(opts, sources)
 	if err != nil {
-		return -1, fmt.Errorf("preparazione delle protezioni per i nomi accentati: %v", err)
+		return -1, fmt.Errorf(msgProtezioni(), err)
 	}
 	defer cleanup()
 
@@ -1342,7 +1431,7 @@ func (a *App) execRsync(runCtx context.Context, opts SyncOptions, sources []stri
 	}
 	// Killed by something other than a normal exit (e.g. a signal our own
 	// Abort didn't send) — no usable exit code, treat as a hard failure.
-	return -1, fmt.Errorf("rsync terminato con errore: %v", runErr)
+	return -1, fmt.Errorf(tr("rsync è terminato con un errore: %v", "rsync ended with an error: %v", "rsync terminó con un error: %v"), runErr)
 }
 
 // Tags is kept for API completeness (the frontend derives tags client-side).

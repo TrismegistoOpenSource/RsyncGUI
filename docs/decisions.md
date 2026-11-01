@@ -420,3 +420,32 @@ spesso torni con rsync.
 **Scartato**: password cifrata in un file dell'app (la chiave starebbe accanto al
 file: finta sicurezza); chiave SSH al posto della password (pCloud documenta solo
 la password).
+
+## 14. Tre lingue, GUI più corta, profili importati controllati (3.1.0)
+
+**Lingua.** Un tasto nella barra in alto (IT → EN → ES) cambia la lingua di tutta
+l'interfaccia; la scelta sta in `settings.json` (`language`). Al primo avvio vale la
+lingua del sistema, se è una delle tre, altrimenti l'inglese. Ogni testo è scritto
+con le tre versioni affiancate: `tr("…", "…", "…")` in Go (`internal/lingua`),
+`t("…", "…", "…")` in `app.js`, `data-en`/`data-es` nell'HTML (l'italiano è il testo
+dell'HTML). Niente file di traduzione a parte: con poco testo, le tre versioni vicine
+non si perdono. Anche autoverifica, firma ed errori interni seguono la lingua (gli errori
+fissi sono `lingua.Errore`, confrontabili con errors.Is); dopo un cambio di lingua l’autoverifica si rifà (la firma
+già verificata è in cache). I riepiloghi già scritti su disco restano nella lingua della copia. I messaggi di rsync
+e del sistema operativo arrivano così come sono.
+
+**GUI.** Tolti i suggerimenti che ripetevano l'etichetta, la nota fissa di Attività,
+il percorso di `profiles.json` nella barra di stato e l'avviso «se abilitata non
+spegnerla» (resta la conferma quando la si spegne). «Tag» è diventato «Gruppo»,
+«Log» «Registro», le «destinazioni» della lista sono «profili».
+
+**Profili importati.** È rifiutato (`pathIsOption`) un percorso che inizia con «-» o
+«@», o che ha un «-» subito dopo «@» o «[»: rsync o ssh lo leggerebbero come opzione
+(GNU rsync cerca l'host dopo l'ultima «@» e dentro «[…]»; rsync Cygwin legge «@file»
+come elenco di argomenti) e un file altrui potrebbe far eseguire comandi. Il controllo
+si ripete prima di ogni copia, per i profili salvati dalle versioni vecchie. I profili importati passano dalla stessa
+pulizia di quelli salvati (`cleanProfile`); un profilo sbagliato ferma tutto il file.
+Prima dei percorsi rsync riceve `--`. Il messaggio dopo l'importazione dice quanti
+profili sono nuovi e quanti sostituiti.
+
+**Esportazione** col nome datato `RsyncGUI-profili-AAAA-MM-GG.json`.

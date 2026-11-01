@@ -5,6 +5,7 @@ package jobs
 import (
 	"os"
 	"path/filepath"
+	"rsyncgui/internal/lingua"
 	"sort"
 	"strings"
 	"time"
@@ -122,7 +123,7 @@ func (s *Store) List() ([]State, error) {
 		}
 		if st.Running() && !s.Live(st) {
 			st.Status = StatusOrphaned
-			st.Summary = "Interrotto in modo anomalo: l'esito non è noto."
+			st.Summary = lingua.T("Interrotta in modo anomalo: esito non noto.", "Stopped abnormally: result unknown.", "Detenida de forma anómala: resultado desconocido.")
 			_ = WriteState(s.Dir, st)
 		}
 		out = append(out, st)
@@ -171,7 +172,7 @@ func shrinkToTail(path string, n int) error {
 		tail = tail[i+1:]
 	}
 	var out []byte
-	out = append(out, []byte("⋯ copia riuscita: conservata solo la parte finale del log ⋯\n\n")...)
+	out = append(out, []byte(lingua.T("⋯ copia riuscita: resta solo la parte finale del registro ⋯\n\n", "⋯ copy done: only the end of the log is kept ⋯\n\n", "⋯ copia correcta: solo queda la parte final del registro ⋯\n\n"))...)
 	out = append(out, tail...)
 
 	tmp := path + ".tmp"
