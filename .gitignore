@@ -2,3 +2,5 @@ build/
 frontend/wailsjs/
 .DS_Store
 rsyncgui
+# licenze raccolte a ogni build (le crea e le toglie scripts/build.sh)
+internal/licenze/testi/raccolta/

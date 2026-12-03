@@ -3,7 +3,7 @@
 package main
 
 import (
-	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -164,6 +165,9 @@ type AppState struct {
 	DetachJobs            bool   `json:"detachJobs"`
 	HistoryRetentionHours int    `json:"historyRetentionHours"`
 	Language              string `json:"language"`
+	// ProfilesProblem is not empty when profiles.json could not be read at
+	// start: saving stays blocked until the user confirms (see load).
+	ProfilesProblem string `json:"profilesProblem"`
 }
 
 type App struct {
@@ -180,6 +184,10 @@ type App struct {
 	pcloud map[string]string
 	// outcome of the startup self-check (integrity.go)
 	integrity integrityState
+	// profilesProblem is set by load() when profiles.json exists but is not
+	// valid JSON. While it is set, save() refuses: a list that started empty
+	// must never be written over a file that may still be worth repairing.
+	profilesProblem string
 
 	// Log lines are accumulated here and sent to the frontend in batches by
 	// logPump — see emitLog.
@@ -209,6 +217,9 @@ func NewApp() *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	if dir, err := configDir(); err == nil {
+		_ = os.Chmod(dir, 0o700) // folders made by older versions were 0755
+	}
 	a.load()
 	a.mu.Lock()
 	a.settings = loadSettings()
@@ -234,7 +245,7 @@ func configDir() (string, error) {
 		}
 		dir = filepath.Join(base, "RsyncGUI")
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
 	return dir, nil
@@ -253,16 +264,111 @@ func (a *App) load() {
 	if err != nil {
 		return
 	}
-	data, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path)
 	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			// A file that is there but cannot be read (root-owned, a failing disk) is not "no profiles":
+			// the first save would replace it without a trace.
+			a.mu.Lock()
+			a.profilesProblem = msgProfilesUnreadable(err)
+			a.mu.Unlock()
+		}
+		return
+	}
+	data := bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf")) // a BOM from a hand edit is not damage
+	if len(bytes.TrimSpace(data)) == 0 {
 		return
 	}
 	var decoded []SyncProfile
-	if json.Unmarshal(data, &decoded) == nil {
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		now := time.Now()
+		msg := keepUnreadableProfiles(path, raw, now)
+		// The .bak may be the last good copy: put it aside too, before saves can rewrite it twice.
+		if bak, bakErr := backupPath(); bakErr == nil {
+			if b, rerr := os.ReadFile(bak); rerr == nil && len(b) > 0 {
+				keepCopy(bak+".salvato-"+now.Format("20060102"), b)
+			}
+		}
 		a.mu.Lock()
-		a.profiles = decoded
+		a.profilesProblem = msg
 		a.mu.Unlock()
+		return
 	}
+	a.mu.Lock()
+	a.profiles = decoded
+	a.mu.Unlock()
+}
+
+func msgProfilesUnreadable(err error) string {
+	return fmt.Sprintf(tr("Il file dei profili esiste ma non riesco a leggerlo (%v). Non salvo niente finché non confermi: se confermi, il file sarà sostituito.",
+		"The profiles file exists but I cannot read it (%v). Nothing is saved until you confirm: if you confirm, the file will be replaced.",
+		"El archivo de perfiles existe pero no puedo leerlo (%v). No se guarda nada hasta que confirmes: si confirmas, el archivo se sustituirá."), err)
+}
+
+// keepCopy writes data to a new file, never over an existing one. It reports whether the copy exists.
+func keepCopy(name string, data []byte) bool {
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return false
+	}
+	_, werr := f.Write(data)
+	if cerr := f.Close(); werr != nil || cerr != nil {
+		os.Remove(name)
+		return false
+	}
+	return true
+}
+
+// keepUnreadableProfiles copies a profiles.json that is not valid JSON to
+// profiles.json.corrotto-YYYYMMDD (never over an existing copy) and returns the
+// message for the user. The original stays where it is until the user confirms.
+func keepUnreadableProfiles(path string, raw []byte, now time.Time) string {
+	base := path + ".corrotto-" + now.Format("20060102")
+	var copyPath string
+	for i := 1; i < 100 && copyPath == ""; i++ {
+		name := base
+		if i > 1 {
+			name = fmt.Sprintf("%s-%d", base, i)
+		}
+		if keepCopy(name, raw) {
+			copyPath = name
+		}
+	}
+	if copyPath == "" {
+		return tr("Il file dei profili non si legge e non sono riuscito a tenerne una copia. Non salvo niente finché non confermi: se confermi, il file sarà sostituito.",
+			"The profiles file cannot be read and I could not keep a copy of it. Nothing is saved until you confirm: if you confirm, the file will be replaced.",
+			"El archivo de perfiles no se puede leer y no pude guardar una copia. No se guarda nada hasta que confirmes: si confirmas, el archivo se sustituirá.")
+	}
+	return fmt.Sprintf(tr("Il file dei profili non si legge. Ne ho tenuto una copia: %s. Non salvo niente finché non confermi: se confermi, il file sarà sostituito e la copia resta.",
+		"The profiles file cannot be read. I kept a copy: %s. Nothing is saved until you confirm: if you confirm, the file will be replaced and the copy stays.",
+		"El archivo de perfiles no se puede leer. Guardé una copia: %s. No se guarda nada hasta que confirmes: si confirmas, el archivo se sustituirá y la copia se queda."), copyPath)
+}
+
+// AcceptProfilesProblem is the user's answer to the warning: start from an
+// empty list. The unreadable file stays on disk as the .corrotto copy.
+func (a *App) AcceptProfilesProblem() {
+	a.mu.Lock()
+	a.profilesProblem = ""
+	a.mu.Unlock()
+}
+
+// savesBlocked is the refusal every writer of profiles.json starts with.
+func (a *App) savesBlocked() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.profilesProblem == "" {
+		return nil
+	}
+	return errors.New(tr("Non salvo: il file dei profili non si leggeva. Conferma l'avviso all'avvio, oppure riavvia l'app.",
+		"Not saving: the profiles file could not be read. Confirm the warning at start, or restart the app.",
+		"No se guarda: el archivo de perfiles no se podía leer. Confirma el aviso del inicio, o reinicia la app."))
+}
+
+// readsAsProfiles is the same test load applies: valid JSON of the wrong shape ({}, an export of another
+// program) must not go over the .bak either.
+func readsAsProfiles(data []byte) bool {
+	var l []SyncProfile
+	return json.Unmarshal(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")), &l) == nil
 }
 
 // backupPath holds the previous contents of profiles.json: one copy, rewritten
@@ -276,6 +382,9 @@ func backupPath() (string, error) {
 }
 
 func (a *App) save() error {
+	if err := a.savesBlocked(); err != nil {
+		return err
+	}
 	path, err := profilesPath()
 	if err != nil {
 		return err
@@ -283,10 +392,12 @@ func (a *App) save() error {
 
 	// Copy the current file aside before it gets replaced. A missing or
 	// unreadable file just means there is nothing worth backing up yet, and a
-	// failed backup must never block the user from saving their work.
-	if prev, readErr := os.ReadFile(path); readErr == nil && len(prev) > 0 {
+	// failed backup must never block the user from saving their work. A file
+	// that is not valid JSON never goes over the .bak: the .bak may be the
+	// last good copy.
+	if prev, readErr := os.ReadFile(path); readErr == nil && len(prev) > 0 && readsAsProfiles(prev) {
 		if bak, bakErr := backupPath(); bakErr == nil {
-			_ = os.WriteFile(bak, prev, 0o644)
+			_ = writeFileAtomic(bak, prev, 0o600)
 		}
 	}
 
@@ -296,7 +407,7 @@ func (a *App) save() error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(path, data, 0o644)
+	return writeFileAtomic(path, data, 0o600)
 }
 
 // --- bound methods (frontend API) -------------------------------------------
@@ -314,6 +425,7 @@ func (a *App) GetState() AppState {
 		DetachJobs:            a.settings.DetachJobs,
 		HistoryRetentionHours: a.settings.HistoryRetentionHours,
 		Language:              a.settings.Language,
+		ProfilesProblem:       a.profilesProblem,
 	}
 }
 
@@ -383,6 +495,9 @@ func (a *App) SaveProfile(p SyncProfile) ([]SyncProfile, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := a.savesBlocked(); err != nil {
+		return nil, err
+	}
 
 	a.mu.Lock()
 	if p.ID == "" {
@@ -411,6 +526,9 @@ func (a *App) SaveProfile(p SyncProfile) ([]SyncProfile, error) {
 }
 
 func (a *App) DeleteProfiles(ids []string) ([]SyncProfile, error) {
+	if err := a.savesBlocked(); err != nil {
+		return nil, err
+	}
 	idSet := map[string]bool{}
 	for _, id := range ids {
 		idSet[id] = true
@@ -436,6 +554,9 @@ func (a *App) DeleteProfiles(ids []string) ([]SyncProfile, error) {
 // the given id sequence. Ids not present are ignored; any stored profile not
 // listed is kept at the end (defensive against a stale frontend list).
 func (a *App) ReorderProfiles(ids []string) ([]SyncProfile, error) {
+	if err := a.savesBlocked(); err != nil {
+		return nil, err
+	}
 	a.mu.Lock()
 	byID := map[string]SyncProfile{}
 	for _, p := range a.profiles {
@@ -467,16 +588,21 @@ func (a *App) ReorderProfiles(ids []string) ([]SyncProfile, error) {
 // as a side extension of the window rather than covering the main UI. The
 // logOpen guard keeps repeated show/hide calls from stacking the resize.
 func (a *App) SetLogVisible(visible bool) {
+	a.mu.Lock()
 	if visible == a.logOpen {
+		a.mu.Unlock()
 		return
 	}
-	w, h := runtime.WindowGetSize(a.ctx)
-	if visible {
-		runtime.WindowSetSize(a.ctx, w+logPanelWidth, h)
-	} else {
-		runtime.WindowSetSize(a.ctx, w-logPanelWidth, h)
-	}
 	a.logOpen = visible
+	ctx := a.ctx
+	a.mu.Unlock()
+
+	w, h := runtime.WindowGetSize(ctx)
+	if visible {
+		runtime.WindowSetSize(ctx, w+logPanelWidth, h)
+	} else {
+		runtime.WindowSetSize(ctx, w-logPanelWidth, h)
+	}
 }
 
 func (a *App) ChooseDirectory(title string) (string, error) {
@@ -494,6 +620,9 @@ func exportName(when time.Time) string {
 // ExportProfiles writes the current list to a user-chosen JSON file,
 // starting from the app's own config folder so the location is obvious.
 func (a *App) ExportProfiles() (string, error) {
+	if err := a.savesBlocked(); err != nil { // the list is empty now: it must not go over the damaged file
+		return "", err
+	}
 	dir, _ := configDir()
 	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
 		Title:            tr("Esporta i profili", "Export profiles", "Exportar perfiles"),
@@ -510,22 +639,27 @@ func (a *App) ExportProfiles() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(path, data, 0o644); err != nil {
+	if err := writeFileAtomic(path, data, 0o644); err != nil {
 		return "", err
 	}
 	return path, nil
 }
 
-// ImportResult says how many profiles an import added and how many it replaced.
+// ImportResult says what an import did: profiles added, profiles that clashed
+// with one of ours and came in as a copy, and profiles we already had.
 type ImportResult struct {
-	Added    int `json:"added"`
-	Replaced int `json:"replaced"`
+	Added     int `json:"added"`
+	AsCopy    int `json:"asCopy"`
+	Identical int `json:"identical"`
 }
 
-// ImportProfiles merges profiles from a chosen file: same id overwrites,
-// new ids are appended — importing an old export never duplicates entries.
-// It returns nil when the user closes the dialog.
+// ImportProfiles merges profiles from a chosen file. A profile never replaces
+// one of ours: with the same id and different content it comes in as a new
+// profile named "… (importato)". It returns nil when the user closes the dialog.
 func (a *App) ImportProfiles() (*ImportResult, error) {
+	if err := a.savesBlocked(); err != nil {
+		return nil, err
+	}
 	dir, _ := configDir()
 	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
 		Title:            tr("Importa i profili", "Import profiles", "Importar perfiles"),
@@ -555,15 +689,20 @@ func (a *App) ImportProfiles() (*ImportResult, error) {
 
 // mergeProfiles checks every imported profile like SaveProfile does: one bad
 // profile refuses the whole file, so nothing half-imported is left behind.
+// An id twice in the file refuses it too: one entry would silently hide the other.
 func (a *App) mergeProfiles(imported []SyncProfile) (ImportResult, error) {
 	clean := make([]SyncProfile, 0, len(imported))
+	seen := map[string]bool{}
 	for _, p := range imported {
 		c, err := cleanProfile(p)
 		if err != nil {
 			return ImportResult{}, fmt.Errorf("%s: %w", p.Name, err)
 		}
-		if c.ID == "" {
-			c.ID = strings.ToUpper(uuid.NewString())
+		if c.ID != "" {
+			if seen[c.ID] {
+				return ImportResult{}, fmt.Errorf(tr("%s: il file ha due profili con lo stesso identificativo.", "%s: the file has two profiles with the same identifier.", "%s: el archivo tiene dos perfiles con el mismo identificador."), c.Name)
+			}
+			seen[c.ID] = true
 		}
 		clean = append(clean, c)
 	}
@@ -571,21 +710,29 @@ func (a *App) mergeProfiles(imported []SyncProfile) (ImportResult, error) {
 	var res ImportResult
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	for _, p := range clean {
-		replaced := false
+	for _, c := range clean {
+		existing := -1
 		for i := range a.profiles {
-			if a.profiles[i].ID == p.ID {
-				a.profiles[i] = p
-				replaced = true
+			if c.ID != "" && a.profiles[i].ID == c.ID {
+				existing = i
 				break
 			}
 		}
-		if replaced {
-			res.Replaced++
-		} else {
-			a.profiles = append(a.profiles, p)
+		switch {
+		case existing >= 0 && reflect.DeepEqual(a.profiles[existing], c):
+			res.Identical++
+			continue
+		case existing >= 0:
+			c.ID = ""
+			c.Name += tr(" (importato)", " (imported)", " (importado)")
+			res.AsCopy++
+		default:
 			res.Added++
 		}
+		if c.ID == "" {
+			c.ID = strings.ToUpper(uuid.NewString())
+		}
+		a.profiles = append(a.profiles, c)
 	}
 	return res, nil
 }
@@ -767,14 +914,22 @@ func (a *App) RunRestore(id string, withDelete bool) error {
 		}
 	}
 
-	// The reverse run is built here rather than reusing the profile's own
-	// options: paths are already in contents mode, so RecreateStructure must
-	// be off, and Delete follows what the user just confirmed.
+	return a.enqueue([]SyncProfile{restoreProfile(target, plan, withDelete)})
+}
+
+// restoreProfile builds the reverse run here rather than reusing the profile's
+// own options: paths are already in contents mode, so RecreateStructure must be
+// off, and Delete follows what the user just confirmed.
+func restoreProfile(target SyncProfile, plan RestorePlan, withDelete bool) SyncProfile {
 	opts := target.Options
 	opts.RecreateStructure = false
 	opts.Delete = withDelete
+	// "Prova" would copy nothing and still end as "Completata"; the profile's
+	// own exclusions would leave out files that the backup does have.
+	opts.DryRun = false
+	opts.CustomExcludes = nil
 
-	restoreProfile := SyncProfile{
+	return SyncProfile{
 		ID:           target.ID,
 		Name:         target.Name + tr(" (ripristino)", " (restore)", " (restauración)"),
 		Sources:      []string{strings.TrimRight(plan.From, "/") + "/"},
@@ -782,7 +937,6 @@ func (a *App) RunRestore(id string, withDelete bool) error {
 		Tag:          target.Tag,
 		Options:      opts,
 	}
-	return a.enqueue([]SyncProfile{restoreProfile})
 }
 
 // dirLooksEmpty reports whether a local directory holds no entries at all.
@@ -838,6 +992,24 @@ func readable(path string) bool {
 		return false
 	}
 	return true
+}
+
+// sourceEmptyWithDelete: a local folder with nothing in it, copied with
+// --delete, would empty the destination (a disk that did not mount often
+// leaves exactly such a folder). The same guard RunRestore has.
+func sourceEmptyWithDelete(path string, withDelete bool) bool {
+	if !withDelete {
+		return false
+	}
+	empty, err := dirLooksEmpty(path)
+	return err == nil && empty
+}
+
+// skippedWithSharedDelete: with several sources and no "recreate the folder", rsync merges them in one
+// destination. If one source was skipped and --delete is on, everything that came from it would count as
+// "extra" and be deleted. The profile does not run at all then.
+func skippedWithSharedDelete(opts SyncOptions, total, kept int) bool {
+	return opts.Delete && !opts.RecreateStructure && kept < total
 }
 
 func sourceAvailable(path string) bool {
@@ -1188,16 +1360,25 @@ func (a *App) emitEvent(name string, data ...interface{}) {
 func (a *App) runProfile(runCtx context.Context, p SyncProfile) (completed int, issues []string) {
 	var srcs []string
 	for _, s := range p.Sources {
-		if sourceAvailable(s) {
+		if sourceAvailable(s) && !sourceEmptyWithDelete(s, p.Options.Delete) {
 			srcs = append(srcs, s)
 		} else {
 			msg := fmt.Sprintf(msgSorgenteSaltata(), p.Name, s)
+			if sourceAvailable(s) {
+				msg = fmt.Sprintf(msgSorgenteVuota(), p.Name, s)
+			}
 			issues = append(issues, msg)
 			a.emitLog("⚠ " + msg + "\n")
 		}
 	}
 	if len(srcs) == 0 {
 		msg := fmt.Sprintf(msgNessunaSorgente(), p.Name)
+		issues = append(issues, msg)
+		a.emitLog("⚠ " + msg + "\n")
+		return 0, issues
+	}
+	if skippedWithSharedDelete(p.Options, len(p.Sources), len(srcs)) {
+		msg := fmt.Sprintf(msgSaltataConDelete(), p.Name)
 		issues = append(issues, msg)
 		a.emitLog("⚠ " + msg + "\n")
 		return 0, issues
@@ -1262,7 +1443,27 @@ func (a *App) runProfile(runCtx context.Context, p SyncProfile) (completed int, 
 func newRsyncCmd(ctx context.Context, bin string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, bin, args...)
 	hideConsole(cmd)
+	// If rsync is gone but an ssh child still holds its output pipe, Wait must
+	// not wait for it forever (the run lock would stay taken).
+	cmd.WaitDelay = 5 * time.Second
 	return cmd
+}
+
+// waitOutcome: rsync that exited with 0 but left an ssh child holding its output pipe makes Wait return
+// ErrWaitDelay (see newRsyncCmd). The copy itself succeeded.
+func waitOutcome(cmd *exec.Cmd, err error) error {
+	if errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState != nil && cmd.ProcessState.Success() {
+		return nil
+	}
+	return err
+}
+
+// emitLogWriter sends what rsync writes to the window's log.
+type emitLogWriter struct{ a *App }
+
+func (w emitLogWriter) Write(p []byte) (int, error) {
+	w.a.emitLog(string(p))
+	return len(p), nil
 }
 
 func interruptOnCancel(cmd *exec.Cmd) {
@@ -1398,29 +1599,18 @@ func (a *App) execRsync(runCtx context.Context, opts SyncOptions, sources []stri
 		return -1, err
 	}
 	cmd.Env = env
-	pr, pw := io.Pipe()
+	// The same writer the supervisor uses: it splits on "\r" as well as "\n" (rsync
+	// rewrites its progress line with "\r", for hours on one big file) and keeps
+	// the progress lines out of the window's log. No reader goroutine to stop.
+	pw := newProgressWriter(emitLogWriter{a}, nil)
 	cmd.Stdout = pw
 	cmd.Stderr = pw
 
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		scanner := bufio.NewScanner(pr)
-		scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-		for scanner.Scan() {
-			a.emitLog(scanner.Text() + "\n")
-		}
-	}()
-
 	if err := cmd.Start(); err != nil {
-		pw.Close()
-		wg.Wait()
 		return -1, err
 	}
-	runErr := cmd.Wait()
-	pw.Close()
-	wg.Wait()
+	runErr := waitOutcome(cmd, cmd.Wait())
+	_ = pw.Flush()
 
 	if runErr == nil {
 		return 0, nil

@@ -449,3 +449,47 @@ Prima dei percorsi rsync riceve `--`. Il messaggio dopo l'importazione dice quan
 profili sono nuovi e quanti sostituiti.
 
 **Esportazione** col nome datato `RsyncGUI-profili-AAAA-MM-GG.json`.
+
+## 15. Correzioni della revisione, licenze dentro il programma, Go 1.27 (3.2.0)
+
+**Toolchain.** Go 1.27.3 e Wails 2.17.1 (macOS minimo 13.0), `GOTOOLCHAIN=local` in
+`scripts/progetto.conf`. Wails 2.13 non genera i collegamenti con Go 1.27. Il pacchetto
+`internal/licenze` riceve i testi come mappa (non come `io/fs`) per lo stesso motivo.
+
+**`profiles.json` illeggibile (A2).** Prima un file non valido era «nessun profilo» e il primo
+salvataggio lo copiava sopra il `.bak`. Ora `load` (solo se `json.Unmarshal` fallisce: un BOM o
+un file vuoto non sono danni) copia il file in `profiles.json.corrotto-AAAAMMGG` (mai sopra una
+copia esistente), lascia l'originale dov'è e blocca ogni scrittura (`savesBlocked`) finché
+l'utente conferma l'avviso («Riparti da zero»). `save` non copia nel `.bak` un file che non è
+JSON valido. Se l'utente annulla, nulla si salva e l'avviso torna al prossimo avvio.
+
+**Importazione (M5).** Un profilo importato non sostituisce mai uno nostro: stesso ID e stesso
+contenuto = già presente; stesso ID e contenuto diverso = copia con ID nuovo e nome «… (importato)»;
+ID doppi nel file = file rifiutato. Resta `cleanProfile` per ogni profilo.
+
+**Altre correzioni.** A1: una sorgente locale vuota con `--delete` si salta con un avviso
+(come già il ripristino); se con `--delete` e senza «Ricrea la cartella» si salta una sorgente
+(vuota o non disponibile) di un profilo con più sorgenti, il profilo non parte (rsync le fonde nella
+stessa destinazione e cancellerebbe la parte di quella saltata). Dalla revisione di sicurezza:
+un `profiles.json` che esiste ma non si legge blocca i salvataggi come uno rotto; anche il `.bak` si
+mette da parte (`.bak.salvato-AAAAMMGG`) e `save` copia nel `.bak` solo ciò che si legge come elenco di
+profili; l'esportazione si ferma finché i salvataggi sono bloccati; `Wait` con `ErrWaitDelay` e uscita 0
+è una copia riuscita. A3: `LogWriter.Write` non dà mai errore (un errore ferma la copia di
+`os/exec` e rsync muore) e `compact` riapre sempre il file. M1: il runner in finestra usa lo
+stesso `progressWriter` del supervisore (spezza anche su `\r`). M3: `WaitDelay` di 5 s in
+`newRsyncCmd`. M4: «Rimuovi» chiede conferma con i nomi. M6: il ripristino spegne «Prova» e toglie
+le esclusioni del profilo. M7: tasto «Interrompi» nella barra di stato. M8: un pezzo di registro
+non finisce a metà di una lettera UTF-8. B1/B3: `SetLogVisible` sotto `a.mu`; il motivo dell'errore
+(`issues`) compare in Attività e nel suggerimento del punto di stato. Cartella di configurazione
+0o700, `profiles.json`, `.bak` e registri 0o600; esportazione e `.bak` con `writeFileAtomic`.
+
+**Non fatto di proposito.** M2 (`Store.List` scrive «orphaned» dalla lettura: corsa piccola, non
+riprodotta), `--timeout` per le destinazioni remote (conta i secondi senza I/O e può interrompere una
+copia buona), pulizia del codice morto (`Tags`, `AnyJobRunning`, `AllDestinations`: nessuna è nel
+percorso toccato), B2, B6, B7, B9.
+
+**Licenze.** Finestra «Licenze» dentro il programma (clic sul numero di versione; su macOS anche
+«Informazioni su RsyncGUI e licenze…»): gruppi chiusi, una riga per componente, testo intero,
+tre lingue. I testi si raccolgono a ogni build (`scripts/raccogli-licenze.sh`) e si incorporano
+con `go:embed`; la cartella `LICENZE` non c'è più nei pacchetti. `REGISTRO-LICENZE.md` e
+`riferimenti/controlla-licenze.sh` stanno nella cartella del progetto.

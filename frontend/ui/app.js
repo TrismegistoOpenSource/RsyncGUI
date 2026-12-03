@@ -273,6 +273,8 @@ function render() {
   const st = $("status-text");
   st.textContent = isBusy() ? t("Copia in corso…", "Copy running…", "Copia en curso…") : t("Pronto", "Ready", "Listo");
   st.classList.toggle("busy", isBusy());
+  // A check of a folder (or a copy run inside this window) has no card to stop it from: Abort is here.
+  $("btn-stop-window").hidden = !state.windowBusy;
   for (const b of $("sort-toggle").querySelectorAll("button")) {
     b.classList.toggle("active", b.dataset.mode === state.sortMode);
   }
@@ -1015,13 +1017,19 @@ function renderProfileProgress() {
   }
 }
 
+// issuesOf: the first lines of why a copy failed or finished with warnings (the log has the rest).
+function issuesOf(job, max) {
+  return job && Array.isArray(job.issues) ? job.issues.slice(0, max) : [];
+}
+
 function dotTitle(status, job) {
   const summary = job && job.summary ? job.summary : "";
   // The summary already tells the whole story for an interrupted job; adding a
   // label in front of it would just say the same thing twice.
   if (status === "orphaned") return summary || t("Interrotta in modo anomalo: esito non noto", "Stopped abnormally: result unknown", "Detenida de forma anómala: resultado desconocido");
 
-  const extra = summary ? " — " + summary : "";
+  const why = issuesOf(job, 3);
+  const extra = (summary ? " — " + summary : "") + (why.length && status !== "running" ? "\n" + why.join("\n") : "");
   switch (status) {
     case "running": return t("Copia in corso", "Copy running", "Copia en curso") + extra;
     case "success": return t("Ultima copia completata", "Last copy done", "Última copia completada") + extra;
@@ -1129,6 +1137,16 @@ function renderJobsList() {
       <span class="job-name">${escapeHtml(j.label)}${escapeHtml(where)}</span>
       <span class="job-meta">${escapeHtml(jobStatusLabel(j))} · ${escapeHtml(shortTime(j.startedAt))}${
         j.summary ? " · " + escapeHtml(j.summary) : ""}</span>`;
+
+    if (!j.alive) {
+      for (const line of issuesOf(j, 2)) {
+        const w = document.createElement("span");
+        w.className = "job-issues";
+        w.textContent = line;
+        w.title = line;
+        main.appendChild(w);
+      }
+    }
 
     if (j.alive) {
       const prog = document.createElement("div");
@@ -1248,6 +1266,120 @@ function scheduleJobsPoll(delay) {
   }, delay);
 }
 
+// ---- licenses --------------------------------------------------------------------
+// Opened by a click on the version number (on macOS also from the app menu). The texts are inside
+// the program: no network. Group titles and descriptions come from Go in Italian; LIC_TESTI maps
+// them to the three languages (an unknown string is shown as it is).
+const LIC_TESTI = {
+  "Il programma": ["The program", "El programa"],
+  "Elenchi ragionati dei componenti": ["Annotated lists of components", "Listas comentadas de componentes"],
+  "Librerie Go incorporate": ["Built-in Go libraries", "Bibliotecas de Go incorporadas"],
+  "Librerie JavaScript incorporate": ["Built-in JavaScript libraries", "Bibliotecas de JavaScript incorporadas"],
+  "Altri componenti": ["Other components", "Otros componentes"],
+  "La licenza del programma.": ["The license of the program.", "La licencia del programa."],
+  "Cosa c'è dentro, con versione, licenza e modifiche.": ["What is inside, with version, license and changes.", "Qué hay dentro, con versión, licencia y cambios."],
+  "Componente che accompagna il pacchetto (testo scritto a mano).": ["Component that comes with the package (hand-written text).", "Componente que acompaña al paquete (texto escrito a mano)."],
+  "Libreria Go compilata nel programma.": ["Go library compiled into the program.", "Biblioteca de Go compilada en el programa."],
+  "Libreria JavaScript compilata nell'interfaccia.": ["JavaScript library compiled into the interface.", "Biblioteca de JavaScript compilada en la interfaz."],
+  "vedi il testo": ["see the text", "ver el texto"],
+  "elenco ragionato": ["annotated list", "lista comentada"],
+  "avviso (NOTICE)": ["notice (NOTICE)", "aviso (NOTICE)"],
+  "elenco degli autori": ["list of authors", "lista de autores"],
+  "crediti": ["credits", "créditos"],
+  "pubblico dominio": ["public domain", "dominio público"],
+  "Apache-2.0 con eccezioni LLVM": ["Apache-2.0 with LLVM exceptions", "Apache-2.0 con excepciones de LLVM"],
+  "Go (libreria standard e runtime)": ["Go (standard library and runtime)", "Go (biblioteca estándar y runtime)"],
+};
+const LIC_GO = "Go (libreria standard e runtime)"; // the catalog adds " (PATENTS)" etc. after it
+const licT = (s) => {
+  const m = LIC_TESTI[s];
+  if (m) return state.lang === "en" ? m[0] : state.lang === "es" ? m[1] : s;
+  return s.startsWith(LIC_GO) ? licT(LIC_GO) + s.slice(LIC_GO.length) : s;
+};
+const lic = { aperti: new Set(), catalogo: null };
+
+function drawLicenses() {
+  const box = $("lic-elenco");
+  box.replaceChildren();
+  lic.catalogo.gruppi.forEach((g, i) => {
+    const gr = document.createElement("div");
+    gr.className = "lic-gruppo";
+    const open = lic.aperti.has(i);
+    const head = document.createElement("button");
+    head.type = "button";
+    head.className = "lic-testa";
+    head.innerHTML = `<span class="freccia">${open ? "▼" : "▶"}</span><span>${escapeHtml(licT(g.titolo))}</span><span class="conta">${g.voci.length}</span>`;
+    head.addEventListener("click", () => {
+      if (lic.aperti.has(i)) lic.aperti.delete(i); else lic.aperti.add(i);
+      drawLicenses();
+    });
+    gr.appendChild(head);
+    if (open) {
+      for (const v of g.voci) {
+        const r = document.createElement("div");
+        r.className = "lic-riga";
+        r.title = licT(v.come || "");
+        const nome = document.createElement("span");
+        nome.className = "nome";
+        nome.textContent = licT(v.nome);
+        const tipo = document.createElement("span");
+        tipo.className = "tipo";
+        tipo.textContent = licT(v.licenza);
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn ghost small";
+        b.textContent = t("Leggi", "Read", "Leer");
+        b.addEventListener("click", () => readLicense(v));
+        r.append(nome, tipo, b);
+        gr.appendChild(r);
+      }
+    }
+    box.appendChild(gr);
+  });
+}
+
+async function readLicense(v) {
+  try {
+    const testo = await api().TestoLicenza(v.k);
+    $("lic-voce").textContent = licT(v.nome) + " · " + licT(v.licenza);
+    $("lic-testo").textContent = testo;
+    $("lic-elenco").hidden = true; $("lic-nota").hidden = true; $("lic-lettura").hidden = false;
+  } catch (e) { showBanner(String(e), true); }
+}
+
+function licenseTexts() {
+  $("lic-titolo").textContent = "RsyncGUI " + lic.catalogo.versione + " · " + t("Licenze", "Licenses", "Licencias");
+  $("lic-nota").textContent = lic.catalogo.raccolta
+    ? t("Qui sono i testi di licenza di tutto ciò che sta dentro RsyncGUI. Aprendo un gruppo vedi i componenti; «Leggi» mostra il testo intero. Non serve la rete.",
+        "Here are the license texts of everything inside RsyncGUI. Opening a group shows its components; “Read” shows the full text. No network needed.",
+        "Aquí están los textos de licencia de todo lo que hay dentro de RsyncGUI. Al abrir un grupo ves los componentes; «Leer» muestra el texto completo. No hace falta red.")
+    : t("Questa copia è stata compilata a mano senza la raccolta delle licenze: ne mostra solo una parte.",
+        "This copy was built by hand without the license collection: it shows only a part.",
+        "Esta copia se compiló a mano sin la recopilación de licencias: muestra solo una parte.");
+}
+
+async function openLicenses() {
+  try {
+    lic.catalogo = await api().Licenze();
+  } catch (e) { showBanner(String(e), true); return; }
+  licenseTexts();
+  $("lic-nota").hidden = false; $("lic-elenco").hidden = false; $("lic-lettura").hidden = true;
+  drawLicenses();
+  $("lic-modal").hidden = false;
+}
+
+// Same window, new language: texts again, without resetting the groups the user opened.
+function openLicensesRepaint() {
+  licenseTexts();
+  drawLicenses();
+}
+
+function closeLicenses() { $("lic-modal").hidden = true; }
+
+function backFromLicenseText() {
+  $("lic-lettura").hidden = true; $("lic-elenco").hidden = false; $("lic-nota").hidden = false;
+}
+
 // ---- wiring -------------------------------------------------------------------
 
 // setLanguage repaints every text: the fixed ones and the lists drawn by script.
@@ -1256,6 +1388,7 @@ async function setLanguage(lang) {
   applyStaticTexts();
   render();
   if (!$("jobs-modal").hidden) renderJobsList();
+  if (!$("lic-modal").hidden && lic.catalogo) openLicensesRepaint();
   renderRunningNote(state.jobs.filter((j) => j.alive));
   try { await api().SetLanguage(state.lang); } catch (e) { showBanner(String(e), true); }
   showIntegrity(); // after SetLanguage: the backend writes it in the new language
@@ -1268,8 +1401,25 @@ function wire() {
   });
   $("btn-add").addEventListener("click", () => openEditor(null));
 
+  $("btn-stop-window").addEventListener("click", async () => {
+    try { await api().Abort(); } catch (e) { showBanner(String(e), true); }
+  });
+
   $("btn-remove").addEventListener("click", async () => {
     if (state.selection.size === 0) return;
+    // The names, not "are you sure": a click on a card selects it, and profiles.json is what once got lost.
+    const names = state.profiles.filter((p) => state.selection.has(p.id)).map((p) => p.name);
+    const shown = names.slice(0, 8).map((n) => `<li>${escapeHtml(n)}</li>`).join("") + (names.length > 8 ? `<li>… +${names.length - 8}</li>` : "");
+    const answer = await askConfirm({
+      title: t(`Rimuovere ${names.length === 1 ? "questo profilo" : names.length + " profili"}?`,
+        `Remove ${names.length === 1 ? "this profile" : names.length + " profiles"}?`,
+        `¿Quitar ${names.length === 1 ? "este perfil" : names.length + " perfiles"}?`),
+      bodyHtml: `<ul>${shown}</ul>` + t("Le cartelle e i file non si toccano: sparisce solo il profilo dall'elenco.",
+        "Folders and files are not touched: only the profile disappears from the list.",
+        "Las carpetas y los archivos no se tocan: solo el perfil desaparece de la lista."),
+      confirmLabel: t("Rimuovi", "Remove", "Quitar"),
+    });
+    if (answer === null) return;
     try {
       setProfiles(await api().DeleteProfiles([...state.selection]));
       state.selection.clear();
@@ -1337,6 +1487,14 @@ function wire() {
     catch (err) { showBanner(String(err), true); }
   });
 
+  $("versione").addEventListener("click", openLicenses);
+  $("lic-indietro").addEventListener("click", backFromLicenseText);
+  $("lic-chiudi").addEventListener("click", closeLicenses);
+  $("lic-modal").addEventListener("click", (e) => { if (e.target === $("lic-modal")) closeLicenses(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || $("lic-modal").hidden) return;
+    if (!$("lic-lettura").hidden) backFromLicenseText(); else closeLicenses();
+  });
   $("btn-cancel").addEventListener("click", closeEditor);
   $("btn-save").addEventListener("click", saveEditor);
   $("modal").addEventListener("click", (e) => { if (e.target === $("modal")) closeEditor(); });
@@ -1383,13 +1541,16 @@ function wire() {
         const s = await api().GetState();
         setProfiles(s.profiles);
         render();
-        showBanner(t(`Importati: ${res.added} nuovi, ${res.replaced} sostituiti.`,
-          `Imported: ${res.added} new, ${res.replaced} replaced.`,
-          `Importados: ${res.added} nuevos, ${res.replaced} sustituidos.`), false);
+        const copy = res.asCopy ? t(`, ${res.asCopy} come copia «(importato)»`, `, ${res.asCopy} as a copy “(imported)”`, `, ${res.asCopy} como copia «(importado)»`) : "";
+        const same = res.identical ? t(`, ${res.identical} già presenti`, `, ${res.identical} already there`, `, ${res.identical} ya presentes`) : "";
+        showBanner(t(`Importati: ${res.added} nuovi${copy}${same}.`,
+          `Imported: ${res.added} new${copy}${same}.`,
+          `Importados: ${res.added} nuevos${copy}${same}.`), false);
       }
     } catch (e) { showBanner(String(e), true); }
   });
 
+  window.runtime.EventsOn("apri-licenze", openLicenses);
   window.runtime.EventsOn("run:log", appendLog);
   window.runtime.EventsOn("run:busy", (busy) => {
     state.windowBusy = busy;
@@ -1402,6 +1563,25 @@ function wire() {
   });
 }
 
+// The profiles file could not be read at start. The backend kept a copy and refuses to save
+// until the user confirms; "Cancel" leaves it that way (nothing is lost, nothing is saved).
+async function warnProfilesProblem(message) {
+  const answer = await askConfirm({
+    title: t("Il file dei profili non si legge", "The profiles file cannot be read", "El archivo de perfiles no se puede leer"),
+    bodyHtml: `<p>${escapeHtml(message)}</p>` + t("Se scegli «Riparti da zero» l'elenco resta vuoto e puoi salvare profili nuovi.",
+      "If you choose “Start empty” the list stays empty and you can save new profiles.",
+      "Si eliges «Empezar de cero» la lista queda vacía y puedes guardar perfiles nuevos."),
+    confirmLabel: t("Riparti da zero", "Start empty", "Empezar de cero"),
+  });
+  if (answer === null) {
+    showBanner(t("I profili non si salvano finché non confermi l'avviso (riavvia l'app per vederlo di nuovo).",
+      "Profiles are not saved until you confirm the warning (restart the app to see it again).",
+      "Los perfiles no se guardan hasta que confirmes el aviso (reinicia la app para verlo otra vez)."), true);
+    return;
+  }
+  try { await api().AcceptProfilesProblem(); } catch (e) { showBanner(String(e), true); }
+}
+
 async function init() {
   wire();
   const s = await api().GetState();
@@ -1410,6 +1590,7 @@ async function init() {
   applyStaticTexts();
   if (s.language !== state.lang) api().SetLanguage(state.lang).catch(() => {});
   setProfiles(s.profiles);
+  if (s.profilesProblem) await warnProfilesProblem(s.profilesProblem);
   state.windowBusy = s.busy;
   $("f-detach").checked = s.detachJobs !== false;
   $("f-retention").value = s.historyRetentionHours || 8;

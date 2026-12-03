@@ -5,10 +5,11 @@
 # solo modo di compilare, così un attestato locale verde vale anche per GitHub.
 #
 #   macOS    ../build/RsyncGUI-AppleSilicon.app e RsyncGUI-Intel.app
-#            (due app ad architettura pura, bundle id e nome distinti, LICENZE
-#            dentro, rifirmate)
-#   Linux    ../build/RsyncGUI-Linux-amd64/RsyncGUI + LICENZE
-#   Windows  ../build/RsyncGUI-Windows/RsyncGUI.exe + LICENZE
+#            (due app ad architettura pura, bundle id e nome distinti, rifirmate)
+#   Linux    ../build/RsyncGUI-Linux-amd64/RsyncGUI
+#   Windows  ../build/RsyncGUI-Windows/RsyncGUI.exe
+#
+# Le licenze stanno DENTRO il programma (internal/licenze, clic sul numero di versione): nessuna cartella di licenze accanto.
 #
 # Il pacchetto da pubblicare (zip, AppImage) lo fa scripts/pacchetto.sh.
 #
@@ -21,26 +22,43 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Go installato e della versione di go.mod (1.27): le altre app restano su Go 1.26
+# con GOTOOLCHAIN=go1.26.x nell'ambiente di Go; qui si usa quello installato.
+export GOTOOLCHAIN=local
 export PATH="$HOME/.local/go/bin:${GOPATH:-$HOME/go}/bin:$PATH"
 
-WAILS_VERSION="v2.13.0"
-if ! command -v wails >/dev/null; then
-  echo "Wails CLI non trovato. Installa con:"
-  echo "  go install github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSION}"
+WAILS_VERSION="v2.17.1"
+# Wails 2.17.1 sta in una cartella sua: le altre app usano ancora la CLI 2.13.
+export PATH="$HOME/.local/wails-${WAILS_VERSION}/bin:$PATH"
+GO_VOLUTO="go$(sed -n 's/^go //p' go.mod)"
+GO_QUI="$(go env GOVERSION)"
+if [ "$GO_QUI" != "$GO_VOLUTO" ]; then
+  echo "!!! Go installato: $GO_QUI; go.mod vuole $GO_VOLUTO (installarlo in ~/.local/go)"
+  exit 1
+fi
+# niente "| grep -q" con pipefail: grep chiude la pipe e wails esce per SIGPIPE (PROBLEMI-NOTI.md §29)
+if ! command -v wails >/dev/null || [[ "$(wails version 2>/dev/null)" != *"${WAILS_VERSION}"* ]]; then
+  echo "Wails CLI ${WAILS_VERSION} non trovato. Installa con:"
+  echo "  GOBIN=\$HOME/.local/wails-${WAILS_VERSION}/bin go install github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSION}"
   exit 1
 fi
 
 OUT_DIR="../build"
 mkdir -p "${OUT_DIR}"
 
-cleanup() { rm -rf build; }
+# Le licenze nell'app (clic sul numero di versione) sono sempre quelle di ciò che finisce nel programma: si raccolgono a ogni build in
+# internal/licenze/testi/raccolta (incorporate con go:embed) e si tolgono dopo, MA solo se le ha create questo script (ci-locale.sh le
+# prepara una volta per tutto il giro). La build si ferma se una libreria non ha il suo testo (cancello di raccogli-licenze.sh).
+LIC_GIA=0; [ -d internal/licenze/testi/raccolta ] && LIC_GIA=1
+cleanup() {
+  rm -rf build
+  [ "$LIC_GIA" = 1 ] || rm -rf internal/licenze/testi/raccolta
+}
 trap cleanup EXIT
+[ "$LIC_GIA" = 1 ] || bash scripts/raccogli-licenze.sh internal/licenze/testi/raccolta
 rm -rf build
 mkdir -p build
 cp -R assets/. build/
-
-# I testi delle licenze viaggiano CON l'app (PROBLEMI-NOTI.md §23).
-copy_licenses() { bash scripts/raccogli-licenze.sh "$1/LICENZE"; }
 
 # build_mac <platform> <nome .app> <bundle id> <min macOS>
 build_mac() {
@@ -50,7 +68,6 @@ build_mac() {
   wails build -platform "${platform}"
   rm -rf "${dest}"
   cp -R build/bin/RsyncGUI.app "${dest}"
-  copy_licenses "${dest}/Contents/Resources"
   local plist="${dest}/Contents/Info.plist"
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier ${bundleid}" "${plist}"
   /usr/libexec/PlistBuddy -c "Set :CFBundleName ${appname}" "${plist}"
@@ -78,26 +95,24 @@ build_linux() {
   wails build -platform linux/amd64 -tags webkit2_41
   rm -rf "${dest}"; mkdir -p "${dest}"
   cp build/bin/RsyncGUI "${dest}/RsyncGUI"
-  copy_licenses "${dest}"
   echo "  → ${dest}/RsyncGUI"
 }
 
 # Windows: exe portable senza cgo (go-webview2 non ne ha bisogno, niente gcc
-# sul runner). Accanto, la cartella LICENZE.
+# sul runner).
 build_windows() {
   local dest="${OUT_DIR}/RsyncGUI-Windows"
   echo; echo "▸ Windows (windows/amd64)"
   CGO_ENABLED=0 wails build -platform windows/amd64
   rm -rf "${dest}"; mkdir -p "${dest}"
   cp build/bin/RsyncGUI.exe "${dest}/RsyncGUI.exe"
-  copy_licenses "${dest}"
   echo "  → ${dest}/RsyncGUI.exe"
 }
 
 case "$(uname -s)" in
   Darwin)
-    build_mac "darwin/arm64" "RsyncGUI-AppleSilicon" "com.wails.rsyncgui.arm64" "11.0"
-    build_mac "darwin/amd64" "RsyncGUI-Intel"        "com.wails.rsyncgui.intel" "10.13.0"
+    build_mac "darwin/arm64" "RsyncGUI-AppleSilicon" "com.wails.rsyncgui.arm64" "13.0"
+    build_mac "darwin/amd64" "RsyncGUI-Intel"        "com.wails.rsyncgui.intel" "13.0"
     ;;
   Linux) build_linux ;;
   MINGW*|MSYS*|CYGWIN*) build_windows ;;

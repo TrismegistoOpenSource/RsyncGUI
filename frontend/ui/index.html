@@ -27,7 +27,10 @@
         </g>
       </svg>
       <span class="brand-name">RsyncGUI</span>
-      <span class="brand-version">3.1.0</span>
+      <button class="brand-version" id="versione" type="button" style="--wails-draggable:no-drag"
+        title="Informazioni e licenze"
+        data-title-en="Information and licenses"
+        data-title-es="Información y licencias">3.2.0</button>
     </div>
     <div class="titlebar-actions" style="--wails-draggable:no-drag">
       <button class="btn ghost" id="btn-verify"
@@ -117,7 +120,10 @@
   </div>
 
   <footer class="statusbar">
-    <span id="status-text"></span>
+    <span class="status-left">
+      <span id="status-text"></span>
+      <button class="btn danger small" id="btn-stop-window" type="button" hidden data-en="Stop" data-es="Detener">Interrompi</button>
+    </span>
     <span id="integrity" class="integrity" hidden></span>
   </footer>
 
@@ -239,6 +245,23 @@
       </div>
       <div class="modal-actions">
         <button class="btn primary" id="rsync-close" data-en="Close" data-es="Cerrar">Chiudi</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Licenses: groups that open and close, one row per component, full text on request. -->
+  <div class="modal-overlay" id="lic-modal" hidden>
+    <div class="modal licenze-modal">
+      <h2 id="lic-titolo"></h2>
+      <p class="lic-nota" id="lic-nota"></p>
+      <div class="lic-elenco" id="lic-elenco"></div>
+      <div id="lic-lettura" hidden>
+        <button class="btn ghost small" id="lic-indietro" type="button" data-en="← Back" data-es="← Atrás">← Indietro</button>
+        <h3 id="lic-voce"></h3>
+        <pre class="lic-testo" id="lic-testo"></pre>
+      </div>
+      <div class="modal-actions">
+        <button class="btn primary" id="lic-chiudi" type="button" data-en="Close" data-es="Cerrar">Chiudi</button>
       </div>
     </div>
   </div>

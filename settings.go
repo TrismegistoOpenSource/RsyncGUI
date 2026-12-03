@@ -141,6 +141,12 @@ func (a *App) SetLanguage(code string) error {
 func msgSorgenteSaltata() string {
 	return tr("%s: cartella non disponibile, saltata: %s", "%s: folder not available, skipped: %s", "%s: carpeta no disponible, omitida: %s")
 }
+func msgSorgenteVuota() string {
+	return tr("%s: cartella vuota con l'eliminazione attiva, saltata per non svuotare la destinazione: %s", "%s: empty folder with deletion on, skipped so the destination is not emptied: %s", "%s: carpeta vacía con la eliminación activa, omitida para no vaciar el destino: %s")
+}
+func msgSaltataConDelete() string {
+	return tr("%s: una cartella è stata saltata e l'eliminazione è attiva: il profilo non parte, per non cancellare dalla destinazione ciò che veniva da quella cartella", "%s: a folder was skipped and deletion is on: the profile does not run, so nothing that came from that folder is deleted from the destination", "%s: se omitió una carpeta y la eliminación está activa: el perfil no se ejecuta, para no borrar del destino lo que venía de esa carpeta")
+}
 func msgNessunaSorgente() string {
 	return tr("%s: nessuna cartella disponibile, niente da copiare", "%s: no folder available, nothing to copy", "%s: ninguna carpeta disponible, nada que copiar")
 }

@@ -85,7 +85,9 @@ Tutte le prove di RsyncGUI su Windows sono fatte con MSYS2.
 - **Verifica cartella**: scansiona una cartella e segnala i file che il filesystem elenca ma rifiuta di aprire — utile prima di un backup su NAS/cloud con condivisioni di rete inaffidabili.
 - **Interrompi** una sincronizzazione in corso con l'equivalente di Ctrl+C (SIGINT, non un kill secco: rsync ha modo di ripulire i file temporanei).
 - Log live in un pannello laterale che allarga la finestra invece di coprire l'interfaccia.
-- Import/export delle configurazioni in JSON, con backup automatico di una copia prima di ogni salvataggio.
+- Import/export delle configurazioni in JSON, con backup automatico di una copia prima di ogni salvataggio. Un profilo importato non sostituisce mai uno tuo: se ha lo stesso identificativo ma contenuto diverso entra come copia «(importato)».
+- Se `profiles.json` non si legge, l'app ne tiene una copia (`profiles.json.corrotto-AAAAMMGG`), lo dice all'avvio e non salva niente finché non confermi.
+- «Rimuovi» chiede conferma con i nomi dei profili; un profilo con «Elimina» attivo non copia una cartella locale vuota (disco non montato); il ripristino non è mai in «Prova».
 
 ## Perché è fatta così
 
@@ -106,10 +108,10 @@ Prima di ogni salvataggio l'app copia il contenuto precedente in `profiles.json.
 
 ## Compilare dai sorgenti
 
-Prerequisiti: [Go](https://go.dev/dl/) nella versione richiesta da `go.mod` (attualmente 1.26+) e il CLI di Wails, fissato alla stessa versione usata in CI (evita disallineamenti fra macchine):
+Prerequisiti: [Go](https://go.dev/dl/) nella versione richiesta da `go.mod` (attualmente 1.27.3) e il CLI di Wails, fissato alla stessa versione usata in CI (evita disallineamenti fra macchine):
 
 ```bash
-go install github.com/wailsapp/wails/v2/cmd/wails@v2.13.0
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
 ```
 
 Poi:
@@ -148,7 +150,8 @@ scripts/             script di build e generazione icona
 [MIT](LICENSE) © 2026 Trismegisto Open Source: software libero, si può usare,
 copiare, modificare e ridistribuire. Le librerie Go incorporate nel binario e
 le loro licenze (tutte permissive) sono elencate in
-[THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md).
+[THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md). I testi interi si leggono anche
+dentro il programma, con un clic sul numero di versione.
 
 Contributi e segnalazioni: [CONTRIBUTING.md](CONTRIBUTING.md). Problemi di
 sicurezza: [SECURITY.md](SECURITY.md).

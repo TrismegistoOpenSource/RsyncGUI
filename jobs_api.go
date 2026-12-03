@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"time"
+	"unicode/utf8"
 
 	"rsyncgui/internal/jobs"
 )
@@ -362,6 +363,17 @@ func (a *App) ReadJobLog(jobID string, from int64) (JobLogChunk, error) {
 		return JobLogChunk{}, err
 	}
 	text := buf[:n]
+
+	// Never cut a letter in two (accented names are common): an incomplete UTF-8
+	// tail stays in the file for the next chunk, whose offset starts right there.
+	for k := 1; k <= utf8.UTFMax && k <= len(text); k++ {
+		if utf8.RuneStart(text[len(text)-k]) {
+			if !utf8.FullRune(text[len(text)-k:]) {
+				text = text[:len(text)-k]
+			}
+			break
+		}
+	}
 
 	// After a jump the read almost certainly lands mid-line; start at the next
 	// line break so the log never resumes halfway through a filename.

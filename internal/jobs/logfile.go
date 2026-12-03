@@ -41,7 +41,7 @@ type LogWriter struct {
 
 // NewLogWriter opens (or creates) a job's log for appending.
 func NewLogWriter(path string) (*LogWriter, error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -52,21 +52,32 @@ func NewLogWriter(path string) (*LogWriter, error) {
 	return &LogWriter{file: f, written: size}, nil
 }
 
+// Write never fails: the log is secondary and rsync is not. This writer is the
+// supervisor's cmd.Stdout, and an error from it stops os/exec's copy, so rsync
+// would get SIGPIPE at its next line, which is the worst thing to happen to a
+// backup on a full disk. What cannot be written is dropped and the log is
+// marked as having a gap.
 func (w *LogWriter) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
+	if w.file == nil {
+		w.truncated = true
+		return len(p), nil
+	}
 	n, err := w.file.Write(p)
 	w.written += int64(n)
 	if err != nil {
-		return n, err
+		w.truncated = true
+		return len(p), nil
 	}
 	if w.written > logHeadBytes+logTailBytes+logSlackBytes {
 		if cerr := w.compact(); cerr != nil {
-			return n, cerr
+			// Try again after another slack of output, not at every line.
+			w.written = logHeadBytes + logTailBytes
 		}
 	}
-	return n, nil
+	return len(p), nil
 }
 
 // Truncated reports whether the middle of the log has been dropped, so the
@@ -93,10 +104,20 @@ func (w *LogWriter) Close() error {
 // seldom and stays proportional to the budget, never to the total output.
 func (w *LogWriter) compact() error {
 	name := w.file.Name()
-	if err := w.file.Close(); err != nil {
-		return err
-	}
+	closeErr := w.file.Close()
 	w.file = nil
+	// Whatever fails below, the file is opened again for appending: a nil file
+	// would lose every later line (and used to panic).
+	defer func() {
+		if w.file == nil {
+			if f, err := os.OpenFile(name, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
+				w.file = f
+			}
+		}
+	}()
+	if closeErr != nil {
+		return closeErr
+	}
 
 	data, err := os.ReadFile(name)
 	if err != nil {
@@ -120,14 +141,16 @@ func (w *LogWriter) compact() error {
 	buf.Write(tail)
 
 	tmp := name + ".tmp"
-	if err := os.WriteFile(tmp, buf.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile(tmp, buf.Bytes(), 0o600); err != nil {
+		os.Remove(tmp) // on a full disk a half-written copy would stay
 		return err
 	}
 	if err := replaceFile(tmp, name); err != nil {
+		os.Remove(tmp)
 		return err
 	}
 
-	f, err := os.OpenFile(name, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	f, err := os.OpenFile(name, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return err
 	}

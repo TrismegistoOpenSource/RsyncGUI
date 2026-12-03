@@ -12,7 +12,7 @@ import (
 )
 
 // appVersion must match productVersion in wails.json (TestVersionMatchesWails).
-const appVersion = "3.1.0"
+const appVersion = "3.2.0"
 
 // releaseRepo is where the signed release lives; the startup self-check
 // downloads its signature from there (see internal/autoverifica).

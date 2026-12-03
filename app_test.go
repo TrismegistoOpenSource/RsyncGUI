@@ -1101,11 +1101,14 @@ func TestMergeProfilesChecksAndCounts(t *testing.T) {
 		{ID: "A", Name: " due ", Sources: []string{"/a"}, Destinations: []string{"/c"}},
 		{Sources: []string{"/x"}, Destinations: []string{"/y"}},
 	})
-	if err != nil || res.Added != 1 || res.Replaced != 1 {
-		t.Fatalf("atteso 1 nuovo e 1 sostituito: %+v, %v", res, err)
+	if err != nil || res.Added != 1 || res.AsCopy != 1 || res.Identical != 0 {
+		t.Fatalf("atteso 1 nuovo e 1 copia: %+v, %v", res, err)
 	}
-	if a.profiles[0].Name != "due" || a.profiles[1].ID == "" {
-		t.Fatalf("i profili importati vanno puliti e senza ID ne ricevono uno: %+v", a.profiles)
+	if a.profiles[0].Name != "uno" || a.profiles[0].Destinations[0] != "/b" {
+		t.Fatalf("un profilo importato non deve mai sostituire uno nostro: %+v", a.profiles[0])
+	}
+	if a.profiles[1].Name != "due (importato)" || a.profiles[1].ID == "" || a.profiles[1].ID == "A" || a.profiles[2].ID == "" {
+		t.Fatalf("la copia ha nome e ID nuovi, il profilo senza ID ne riceve uno: %+v", a.profiles)
 	}
 }
 

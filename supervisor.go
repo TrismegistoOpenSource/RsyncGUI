@@ -226,16 +226,25 @@ func runProfiles(dir string, st *jobs.State, logw *jobs.LogWriter, stopped <-cha
 
 		srcs := make([]string, 0, len(prof.Sources))
 		for _, s := range prof.Sources {
-			if sourceAvailable(s) {
+			if sourceAvailable(s) && !sourceEmptyWithDelete(s, opts.Delete) {
 				srcs = append(srcs, s)
 				continue
 			}
 			msg := fmt.Sprintf(msgSorgenteSaltata(), prof.Name, s)
+			if sourceAvailable(s) {
+				msg = fmt.Sprintf(msgSorgenteVuota(), prof.Name, s)
+			}
 			issues = append(issues, msg)
 			fmt.Fprintf(logw, "⚠ %s\n", msg)
 		}
 		if len(srcs) == 0 {
 			msg := fmt.Sprintf(msgNessunaSorgente(), prof.Name)
+			issues = append(issues, msg)
+			fmt.Fprintf(logw, "⚠ %s\n", msg)
+			continue
+		}
+		if skippedWithSharedDelete(opts, len(prof.Sources), len(srcs)) {
+			msg := fmt.Sprintf(msgSaltataConDelete(), prof.Name)
 			issues = append(issues, msg)
 			fmt.Fprintf(logw, "⚠ %s\n", msg)
 			continue
@@ -338,7 +347,7 @@ func runOneRsync(opts SyncOptions, srcs []string, dest string, logw *jobs.LogWri
 	}
 
 	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	go func() { done <- waitOutcome(cmd, cmd.Wait()) }()
 
 	select {
 	case <-stopped:

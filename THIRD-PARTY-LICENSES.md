@@ -5,12 +5,11 @@ staticamente le librerie Go elencate qui sotto, ciascuna sotto la propria
 licenza permissiva (tutte compatibili con la MIT). Le licenze sono state
 verificate sui file `LICENSE` dei rispettivi moduli.
 
-I testi di licenza viaggiano con l'app, nella cartella `LICENZE`: la licenza
-MIT, questo file e i testi di **ogni modulo Go** compilato nel binario
-(sottocartella `moduli-go/`, elenco completo in `moduli-go/ELENCO.txt`),
-raccolti da `scripts/raccogli-licenze.sh` a ogni build. Si trova in
-`Contents/Resources/LICENZE/` su macOS, accanto all'eseguibile nello zip per
-Windows e in `usr/share/doc/rsyncgui/` nell'AppImage per Linux.
+I testi di licenza stanno **dentro il programma** (incorporati nell'eseguibile): la licenza
+MIT, questo file, i testi in `licenses/` e quelli di **ogni modulo Go** compilato nel binario,
+raccolti da `scripts/raccogli-licenze.sh` a ogni build. Si leggono con un clic sul numero di
+versione (su macOS anche dal menu «Informazioni su RsyncGUI e licenze…»): gruppi che si aprono,
+una riga per componente, testo intero. Non c'è una cartella di licenze accanto al programma.
 
 ## Dipendenze dirette
 
@@ -27,22 +26,18 @@ Windows e in `usr/share/doc/rsyncgui/` nell'AppImage per Linux.
 
 | Componente | Licenza |
 |---|---|
-| labstack/echo, labstack/gommon | MIT |
-| gorilla/websocket | BSD-2-Clause |
+| gabriel-vasile/mimetype | MIT |
 | go-ole/go-ole | MIT |
 | godbus/dbus | BSD-2-Clause |
-| jchv/go-winloader | ISC |
-| leaanthony/go-ansi-parser, gosod, slicer, u | MIT |
-| mattn/go-colorable, go-isatty | MIT |
+| leaanthony/go-ansi-parser, slicer, u | MIT |
 | pkg/browser, pkg/errors | BSD-2-Clause |
 | rivo/uniseg | MIT |
 | samber/lo | MIT |
 | tkrajina/go-reflector | Apache-2.0 |
-| valyala/bytebufferpool, fasttemplate | MIT |
-| wailsapp/go-webview2, wailsapp/mimetype | MIT |
+| wailsapp/go-webview2 | MIT |
 | bep/debounce | MIT |
-| jackmordaunt/go-toast | Unlicense **oppure** MIT |
-| golang.org/x/* (crypto, net, sys, text) | BSD-3-Clause |
+| jackmordaunt/go-toast v2 | MIT |
+| golang.org/x/* (net, sys, text) | BSD-3-Clause |
 
 ## Dipendenze indirette (portate da beeep, le notifiche)
 
@@ -53,15 +48,20 @@ Windows e in `usr/share/doc/rsyncgui/` nell'AppImage per Linux.
 | nfnt/resize | ISC |
 | sergeymakinen/go-bmp, go-ico | BSD-3-Clause |
 | tadvi/systray | MIT |
-| jackmordaunt/go-toast (v1, come la v2 sopra) | Unlicense **oppure** MIT |
+| jackmordaunt/go-toast (v1) | MIT |
+
+## Solo nel pacchetto Linux
+
+| Componente | Licenza | Uso |
+|---|---|---|
+| [Runtime di AppImage](https://github.com/AppImage/type2-runtime), con musl, libfuse, squashfuse, Zstandard e zlib collegate staticamente | MIT, LGPL-2.1 (libfuse), BSD, zlib | programma separato che apre l'AppImage; indirizzi del sorgente e testi: `licenses/appimage-runtime.txt` |
 
 ## Codice di altri autori dentro i moduli (licenze annidate)
 
 Alcuni moduli contengono, in una sottocartella, pacchetti di altri autori con
 una licenza propria. Finiscono nel binario, quindi i loro testi viaggiano con
-l'app in `LICENZE/moduli-go/<modulo>/annidate/` (li raccoglie
-`scripts/raccogli-licenze.sh`, e `scripts/verifica-pacchetto.sh` controlla che
-ci siano):
+l'app, dentro l'eseguibile (li raccoglie `scripts/raccogli-licenze.sh`, e
+`scripts/verifica-pacchetto.sh` controlla che ci siano):
 
 | Pacchetto | Licenza | Copyright | Dove finisce |
 |---|---|---|---|
@@ -69,6 +69,7 @@ ci siano):
 | `wails/v2/internal/go-common-file-dialog` | MIT | © 2019 Harry Phillips | solo Windows |
 | `go-webview2/webviewloader` | ISC | © 2020 John Chadwick, © 2022 Wails Project Developers | solo Windows |
 | `wails/v2/internal/typescriptify` | Apache-2.0 | © 2015 Tomo Krajina | tutti i sistemi |
+| `go-keyring/internal/shellescape` | MIT | © 2016 Alessio Treglia | dove go-keyring lo usa |
 
 ## Componenti di sistema non ridistribuiti
 
