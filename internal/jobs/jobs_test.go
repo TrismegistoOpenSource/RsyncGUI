@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -87,6 +88,15 @@ func TestWriteStateIsAtomic(t *testing.T) {
 		}
 	}
 	<-done
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(filepath.Join(s.Dir, id+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm()&0o077 != 0 {
+			t.Errorf("permessi troppo ampi: %v", info.Mode())
+		}
+	}
 }
 
 // The id in the file must not be able to disagree with the file it lives in:

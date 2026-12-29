@@ -1,8 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Compila RsyncGUI per il sistema su cui gira. Lo usano sia le prove
-# locali (scripts/ci-locale.sh) sia GitHub (.github/workflows/build.yml): un
-# solo modo di compilare, così un attestato locale verde vale anche per GitHub.
+# Compila RsyncGUI per il sistema su cui gira. Lo usano le prove
+# locali (scripts/ci-locale.sh).
 #
 #   macOS    ../build/RsyncGUI-AppleSilicon.app e RsyncGUI-Intel.app
 #            (due app ad architettura pura, bundle id e nome distinti, rifirmate)

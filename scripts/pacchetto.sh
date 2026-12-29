@@ -3,8 +3,7 @@
 #
 # Confeziona ciò che scripts/build.sh ha prodotto in ../build nel pacchetto
 # che riceve l'utente, per il sistema su cui gira. Lo usano le prove locali
-# (scripts/ci-locale.sh) e GitHub (.github/workflows/build.yml): stessi
-# comandi, stesso risultato.
+# (scripts/ci-locale.sh).
 #
 #   macOS    ../build/RsyncGUI-AppleSilicon.zip, RsyncGUI-Intel.zip
 #   Linux    ../build/RsyncGUI-Linux-x86_64.AppImage
@@ -51,7 +50,7 @@ scarica_fisso() {
 
 pacchetto_linux() {
   # appimagetool e runtime dell'AppImage a versione fissa. Si aggiornano quando
-  # loro sono avanti di due versioni minor (STRUMENTI-CLAUDE/controlla-appimage.sh):
+  # loro sono avanti di due versioni minor:
   # versione, SHA-256 e licenses/appimage-runtime.txt. Si tengono in
   # ~/.local/bin, scaricati la prima volta (sui runner ogni volta).
   local tool="$HOME/.local/bin/appimagetool-1.9.1-x86_64.AppImage"

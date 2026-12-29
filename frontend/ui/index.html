@@ -10,27 +10,12 @@
 <body>
   <header class="titlebar" style="--wails-draggable:drag">
     <div class="brand">
-      <svg class="brand-mark" viewBox="0 0 24 24" fill="none">
-        <defs>
-          <linearGradient id="bmBg" x1="0" y1="0" x2="24" y2="24">
-            <stop stop-color="#1b2030"/><stop offset="1" stop-color="#0f1219"/>
-          </linearGradient>
-          <linearGradient id="bmGlyph" x1="3" y1="3" x2="21" y2="21">
-            <stop stop-color="#4fd1ff"/><stop offset="1" stop-color="#5b6cff"/>
-          </linearGradient>
-        </defs>
-        <rect x="0.5" y="0.5" width="23" height="23" rx="6.5" fill="url(#bmBg)" stroke="rgba(255,255,255,0.07)" stroke-width="1"/>
-        <g transform="translate(2.4 2.4) scale(0.8)" fill="none" stroke="url(#bmGlyph)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="23 4 23 10 17 10"/>
-          <polyline points="1 20 1 14 7 14"/>
-          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
-        </g>
-      </svg>
+      <svg class="brand-mark" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect x="5" y="5" width="118" height="118" rx="28" fill="#6EE4A4"/><path fill="#072D20" d="M31.93 99L24.33 99L24.33 61.90L38.80 61.90Q43.04 61.90 46.00 63.39Q48.96 64.88 50.52 67.60Q52.07 70.31 52.07 73.97L52.07 73.97Q52.07 77.63 50.49 80.29Q48.91 82.94 45.91 84.34Q42.91 85.75 38.63 85.75L38.63 85.75L28.82 85.75L28.82 79.60L37.41 79.60Q39.75 79.60 41.24 78.97Q42.74 78.33 43.48 77.07Q44.23 75.82 44.23 73.97L44.23 73.97Q44.23 72.08 43.48 70.80Q42.74 69.52 41.23 68.84Q39.72 68.17 37.38 68.17L37.38 68.17L31.93 68.17L31.93 99ZM53.39 99L44.98 99L35.94 82.12L44.18 82.12L53.39 99ZM68.71 99.55L68.71 99.55Q65.35 99.55 62.76 98.59Q60.17 97.63 58.52 95.80Q56.88 93.97 56.41 91.38L56.41 91.38L63.36 90.18Q63.90 92.13 65.27 93.10Q66.64 94.07 68.93 94.07L68.93 94.07Q71.08 94.07 72.31 93.26Q73.54 92.45 73.54 91.21L73.54 91.21Q73.54 90.11 72.66 89.41Q71.77 88.72 69.95 88.34L69.95 88.34L65.15 87.35Q61.11 86.52 59.12 84.54Q57.13 82.56 57.13 79.45L57.13 79.45Q57.13 76.76 58.60 74.83Q60.07 72.90 62.68 71.86Q65.30 70.81 68.83 70.81L68.83 70.81Q72.12 70.81 74.54 71.72Q76.95 72.63 78.45 74.30Q79.94 75.97 80.44 78.23L80.44 78.23L73.81 79.40Q73.39 77.98 72.18 77.07Q70.98 76.16 68.93 76.16L68.93 76.16Q67.09 76.16 65.85 76.94Q64.60 77.71 64.60 79.00L64.60 79.00Q64.60 80.05 65.41 80.77Q66.22 81.49 68.19 81.89L68.19 81.89L73.19 82.89Q77.23 83.71 79.19 85.57Q81.16 87.42 81.16 90.41L81.16 90.41Q81.16 93.15 79.57 95.20Q77.97 97.26 75.17 98.40Q72.37 99.55 68.71 99.55Z"/><g transform="translate(69 12) scale(.35)" stroke="#072D20" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M26 50q6-23 32-23h36l-15-14M94 27 79 42M102 78q-6 23-32 23H34l15 14M34 101l15-15M24 64h80"/></g></svg>
       <span class="brand-name">RsyncGUI</span>
       <button class="brand-version" id="versione" type="button" style="--wails-draggable:no-drag"
         title="Informazioni e licenze"
         data-title-en="Information and licenses"
-        data-title-es="Información y licencias">3.2.0</button>
+        data-title-es="Información y licencias">3.3.0</button>
     </div>
     <div class="titlebar-actions" style="--wails-draggable:no-drag">
       <button class="btn ghost" id="btn-verify"
@@ -48,6 +33,14 @@
         <svg viewBox="0 0 24 24"><path d="M12 13V3m0 0L8 7m4-4l4 4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
         <span data-en="Export" data-es="Exportar">Esporta</span>
       </button>
+
+
+      <button class="btn ghost lang-btn" id="btn-lang" title="Lingua · Language · Idioma">IT</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <nav class="suite-nav">
       <button class="btn ghost" id="btn-jobs">
         <svg viewBox="0 0 24 24"><path d="M12 8v5l3 2"/><circle cx="12" cy="12" r="9"/></svg>
         <span data-en="Activity" data-es="Actividad">Attività</span>
@@ -57,14 +50,12 @@
         <svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h10M4 19h16"/></svg>
         <span data-en="Log" data-es="Registro">Registro</span>
       </button>
-      <button class="btn ghost lang-btn" id="btn-lang" title="Lingua · Language · Idioma">IT</button>
-    </div>
-  </header>
-
-  <div class="workspace">
+      <div class="tag-chips" id="tag-chips"></div>
+    </nav>
     <main class="content">
       <div class="toolbar">
         <div class="toolbar-left">
+          <h1 data-en="Copy profiles" data-es="Perfiles de copia">Profili di copia</h1>
           <button class="btn primary" id="btn-add">
             <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
             <span data-en="Add" data-es="Añadir">Aggiungi</span>
@@ -75,6 +66,7 @@
           </button>
         </div>
         <div class="toolbar-right">
+          <input type="search" id="profile-search" placeholder="Cerca un profilo" data-ph-en="Search profiles" data-ph-es="Buscar perfiles" autocomplete="off">
           <div class="sort-toggle" id="sort-toggle">
             <button data-mode="tag" class="active">
               <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
@@ -88,7 +80,7 @@
               <span data-en="Manual" data-es="Manual">Manuale</span>
             </button>
           </div>
-          <div class="tag-chips" id="tag-chips"></div>
+
         </div>
       </div>
 

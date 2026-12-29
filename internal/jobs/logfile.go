@@ -140,13 +140,7 @@ func (w *LogWriter) compact() error {
 	buf.WriteString(lingua.T("\n⋯ parte centrale del registro omessa per non riempire il disco ⋯\n\n", "\n⋯ middle of the log left out to save disk space ⋯\n\n", "\n⋯ parte central del registro omitida para no llenar el disco ⋯\n\n"))
 	buf.Write(tail)
 
-	tmp := name + ".tmp"
-	if err := os.WriteFile(tmp, buf.Bytes(), 0o600); err != nil {
-		os.Remove(tmp) // on a full disk a half-written copy would stay
-		return err
-	}
-	if err := replaceFile(tmp, name); err != nil {
-		os.Remove(tmp)
+	if err := writePrivate(name, buf.Bytes()); err != nil {
 		return err
 	}
 

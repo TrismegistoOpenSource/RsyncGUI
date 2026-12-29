@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	goruntime "runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -1481,6 +1482,11 @@ func interruptOnCancel(cmd *exec.Cmd) {
 // protectRules is the filter file from writeTwinProtectRules, "" for none.
 func rsyncArgs(opts SyncOptions, sources []string, dest, protectRules string) []string {
 	args := []string{"-a"}
+	// macOS openrsync otherwise escapes individual bytes of decomposed
+	// accents in the log. -8 affects printed names only, never the copy.
+	if goruntime.GOOS == "darwin" {
+		args = append(args, "-8")
+	}
 	// pCloud (rsync over SSH) cannot keep permissions, owners, times, links or
 	// special files: see pcloudCopyArgs. They come right after -a so they win.
 	cloud := anyPCloud(sources, dest)
@@ -1543,7 +1549,7 @@ func rsyncArgs(opts SyncOptions, sources []string, dest, protectRules string) []
 	// folder; "/" itself is left alone, as it has no folder name to recreate.
 	//
 	// The slash rule works on the path as rsync will see it (on Windows
-	// "C:\A\" becomes "/proc/cygdrive/c/A/"), the stat on the local one.
+	// "C:\A\" becomes "/c/A/" or "/cygdrive/c/A/"), the stat on the local one.
 	// "--": from here on everything is a path, never an option.
 	args = append(args, "--")
 	for _, local := range sources {

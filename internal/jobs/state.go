@@ -169,11 +169,23 @@ func WriteStateAt(dir, jobID string, s State) error {
 	if err != nil {
 		return err
 	}
-	tmp := p.State + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	return writePrivate(p.State, data)
+}
+
+func writePrivate(dest string, data []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(dest), ".tmp-*")
+	if err != nil {
 		return err
 	}
-	return replaceFile(tmp, p.State)
+	defer os.Remove(f.Name())
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return replaceFile(f.Name(), dest)
 }
 
 // ReadState loads one job's state.

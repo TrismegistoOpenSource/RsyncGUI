@@ -25,8 +25,7 @@
 # Prima di --commit il Mac ricontrolla le questioni aperte (regole del workspace, "Test
 # e build"). Il push non lo fa il Mac: --commit stampa il comando, il Mac lo
 # dà all'utente in chat e l'utente lo lancia (regole del workspace, "Git: mai pubblicare
-# di iniziativa"). Il push del tag avvia .github/workflows/build.yml: build
-# sui runner e release, un solo run.
+# di iniziativa").
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -41,6 +40,14 @@ B=../build
 AUTORE_NOME="TrismegistoOpenSource"
 AUTORE_MAIL="TrismegistoOpenSource@users.noreply.github.com"
 errori=0
+# messaggio del commit: titolo, poi la sezione della versione dal CHANGELOG
+messaggio() {
+  echo "$NOME $VERSIONE"
+  [ -s CHANGELOG.md ] || return 0
+  local corpo
+  corpo="$(awk -v v="## [$VERSIONE]" 'index($0, v) == 1 { f = 1; next } /^## \[/ || /^\[[^]]+\]: / { f = 0 } f' CHANGELOG.md | sed '/./,$!d')"
+  [ -z "$corpo" ] || printf '\n%s\n' "$corpo"
+}
 no() { echo "NO     $*"; errori=1; }
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 
@@ -109,6 +116,7 @@ fi
 
 case "$MODO" in
   "")
+    echo; echo "Messaggio del commit:"; echo "----------"; messaggio; echo "----------"
     echo; echo "Pronto: tre attestati verdi sul sorgente di adesso."
     echo "Prossimo passo:  bash scripts/pubblica-release.sh --commit"
     ;;
@@ -120,11 +128,11 @@ case "$MODO" in
       exit 1
     fi
     if [ "$BASE" = amend ]; then
-      git -c user.name="$AUTORE_NOME" -c user.email="$AUTORE_MAIL" \
-        commit -q --amend --reset-author -m "$NOME $VERSIONE"
+      messaggio | git -c user.name="$AUTORE_NOME" -c user.email="$AUTORE_MAIL" \
+        commit -q --cleanup=whitespace --amend --reset-author -F -
     else
-      git -c user.name="$AUTORE_NOME" -c user.email="$AUTORE_MAIL" \
-        commit -q -m "$NOME $VERSIONE"
+      messaggio | git -c user.name="$AUTORE_NOME" -c user.email="$AUTORE_MAIL" \
+        commit -q --cleanup=whitespace -F -
     fi
     git tag -f "$TAG" >/dev/null
     [ -z "$(git status --porcelain)" ] || { echo "NO     dopo il commit restano modifiche"; exit 1; }

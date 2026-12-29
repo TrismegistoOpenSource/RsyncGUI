@@ -326,15 +326,20 @@ function renderProfiles() {
   const box = $("profiles");
   const empty = $("empty");
   box.innerHTML = "";
+  const query = $("profile-search").value.trim().toLowerCase();
+  const visible = state.profiles.filter(p => !query ||
+    [p.name, p.tag, ...p.sources, ...p.destinations].some(v => (v || "").toLowerCase().includes(query)));
   empty.hidden = state.profiles.length > 0;
-
+  if (query && !visible.length && state.profiles.length) {
+    box.textContent = t("Nessun risultato", "No matches", "Sin resultados");
+  }
   if (state.sortMode === "manual") {
-    for (const p of state.profiles) box.appendChild(profileCard(p, true));
+    for (const p of visible) box.appendChild(profileCard(p, !query));
     return;
   }
 
   const groups = new Map();
-  for (const p of state.profiles) {
+  for (const p of visible) {
     const key = p.tag || "";
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(p);
@@ -1013,8 +1018,16 @@ function renderProfileProgress() {
     const holder = card.querySelector(".card-progress");
     if (!holder) continue;
     const job = state.jobOfProfile ? state.jobOfProfile[card.dataset.id] : null;
-    if (job) holder.innerHTML = progressBar(job);
+    if (job) updateProgress(holder, job);
   }
+}
+
+// Keep the same element so a poll cannot restart the indeterminate animation.
+function updateProgress(holder, job) {
+  const bar = holder.querySelector(".progress");
+  bar.classList.toggle("indeterminate", job.percent < 0);
+  bar.firstElementChild.style.width = job.percent >= 0 ? job.percent + "%" : "";
+  holder.querySelector(".progress-label").textContent = progressLabel(job);
 }
 
 // issuesOf: the first lines of why a copy failed or finished with warnings (the log has the rest).
@@ -1044,14 +1057,19 @@ function dotTitle(status, job) {
 // progressBar renders the bar. A percentage below zero means rsync has not
 // said anything usable yet — an incremental run with nothing to copy never
 // reports at all — so the bar shuttles instead of claiming to be at zero.
-function progressBar(job) {
+function progressLabel(job) {
   const known = job.percent >= 0;
   const files = job.filesTotal > 0 ? `${job.filesDone}/${job.filesTotal} ${t("file", "files", "archivos")}` : "";
   const label = known ? `${job.percent}%` : t("in corso", "running", "en curso");
+  return label + (files ? " · " + files : "");
+}
+
+function progressBar(job) {
+  const known = job.percent >= 0;
   return `<span class="progress${known ? "" : " indeterminate"}">
       <span class="progress-fill" style="${known ? `width:${job.percent}%` : ""}"></span>
     </span>
-    <span class="progress-label">${label}${files ? " · " + escapeHtml(files) : ""}</span>`;
+    <span class="progress-label">${escapeHtml(progressLabel(job))}</span>`;
 }
 
 function jobStatusLabel(j) {
@@ -1094,21 +1112,27 @@ function renderRunningNote(live) {
   const note = $("running-note");
   const orphans = state.jobs.filter((j) => j.status === "orphaned");
 
-  if (live.length > 0) {
-    note.className = "running-note";
-    note.innerHTML = live.length === 1
-      ? `<span class="pulse"></span><span><strong>${escapeHtml(live[0].label)}</strong>${
-          live[0].currentProfile ? " — " + escapeHtml(live[0].currentProfile) : ""}</span>` +
-        progressBar(live[0])
-      : `<span class="pulse"></span><span>${t(`${live.length} copie in corso`, `${live.length} copies running`, `${live.length} copias en curso`)}</span>`;
-    note.hidden = false;
-    return;
-  }
-  if (orphans.length > 0) {
-    note.className = "running-note orphan";
-    note.innerHTML = `<span class="pulse"></span><span>${orphans.length === 1
-      ? t("Una copia si è interrotta in modo anomalo: esito non noto.", "A copy stopped abnormally: result unknown.", "Una copia se detuvo de forma anómala: resultado desconocido.")
-      : t(`${orphans.length} copie si sono interrotte in modo anomalo.`, `${orphans.length} copies stopped abnormally.`, `${orphans.length} copias se detuvieron de forma anómala.`)}</span>`;
+  const single = live.length === 1;
+  const orphan = !live.length && orphans.length > 0;
+  if (live.length || orphan) {
+    note.classList.toggle("orphan", orphan);
+    if (!note.firstElementChild || single !== !!note.querySelector(".progress")) {
+      note.innerHTML = '<span class="pulse"></span><span></span>' + (single ? progressBar(live[0]) : "");
+    }
+    const label = note.children[1];
+    if (single) {
+      const job = live[0];
+      const name = document.createElement("strong");
+      name.textContent = job.label;
+      label.replaceChildren(name, job.currentProfile ? " — " + job.currentProfile : "");
+      updateProgress(note, job);
+    } else if (orphan) {
+      label.textContent = orphans.length === 1
+        ? t("Una copia si è interrotta in modo anomalo: esito non noto.", "A copy stopped abnormally: result unknown.", "Una copia se detuvo de forma anómala: resultado desconocido.")
+        : t(`${orphans.length} copie si sono interrotte in modo anomalo.`, `${orphans.length} copies stopped abnormally.`, `${orphans.length} copias se detuvieron de forma anómala.`);
+    } else {
+      label.textContent = t(`${live.length} copie in corso`, `${live.length} copies running`, `${live.length} copias en curso`);
+    }
     note.hidden = false;
     return;
   }
@@ -1117,14 +1141,19 @@ function renderRunningNote(live) {
 
 function renderJobsList() {
   const box = $("jobs-list");
-  box.innerHTML = "";
   if (state.jobs.length === 0) {
     box.innerHTML = `<div class="jobs-empty">${t("Nessuna copia recente.", "No recent copies.", "Ninguna copia reciente.")}</div>`;
     return;
   }
 
+  // Keep the controls mounted during polling, including between mouse down and up.
+  box.querySelector(".jobs-empty")?.remove();
+  const previous = new Map(Array.from(box.children, row => [row.dataset.jobId, row]));
+  let index = 0;
   for (const j of state.jobs) {
-    const row = document.createElement("div");
+    const row = previous.get(j.jobId) || document.createElement("div");
+    previous.delete(j.jobId);
+    row.dataset.jobId = j.jobId;
     row.className = "job-row";
 
     const dot = document.createElement("span");
@@ -1149,9 +1178,11 @@ function renderJobsList() {
     }
 
     if (j.alive) {
-      const prog = document.createElement("div");
+      const existing = row.querySelector(".job-progress");
+      if (existing) updateProgress(existing, j);
+      const prog = existing ? existing.cloneNode(true) : document.createElement("div");
       prog.className = "job-progress";
-      prog.innerHTML = progressBar(j);
+      if (!existing) prog.innerHTML = progressBar(j);
       main.appendChild(prog);
     }
 
@@ -1178,8 +1209,16 @@ function renderJobsList() {
       actions.append(stop);
     }
 
-    row.append(dot, main, actions);
-    box.appendChild(row);
+    for (const part of [dot, main, actions]) {
+      const current = row.querySelector("." + part.classList[0]);
+      if (!current) row.append(part);
+      else if (!current.isEqualNode(part)) current.replaceWith(part);
+    }
+    if (box.children[index] !== row) box.insertBefore(row, box.children[index] || null);
+    index++;
+  }
+  for (const obsolete of previous.values()) {
+    obsolete.remove();
   }
 }
 
@@ -1516,6 +1555,10 @@ function wire() {
     if (spec) pathRow($("dest-list"), spec, t("Scegli la destinazione", "Choose the destination", "Elige el destino"));
   });
 
+  $("profile-search").addEventListener("input", () => {
+    state.selection.clear();
+    render();
+  });
   $("btn-log").addEventListener("click", toggleLog);
   $("btn-close-log").addEventListener("click", closeLog);
   $("btn-clear-log").addEventListener("click", clearLog);

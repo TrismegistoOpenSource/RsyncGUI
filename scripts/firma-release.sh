@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: MIT
 #
 # Firma il SHA256SUMS.txt di una release GIÀ PUBBLICATA e ne carica la firma
-# (SHA256SUMS.txt.sig). Si lancia sul computer di chi pubblica, dopo che il
-# run di GitHub Actions della release è finito: la chiave privata sta in
+# (SHA256SUMS.txt.sig). Si lancia sul computer di chi pubblica, dopo che i
+# file della release sono tutti caricati: la chiave privata sta in
 # ~/.centralhub-firma (la crea `go run ./cmd/firma genera`) e non lascia mai
 # questo computer, nemmeno su GitHub.
 #

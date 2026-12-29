@@ -175,11 +175,7 @@ func shrinkToTail(path string, n int) error {
 	out = append(out, []byte(lingua.T("⋯ copia riuscita: resta solo la parte finale del registro ⋯\n\n", "⋯ copy done: only the end of the log is kept ⋯\n\n", "⋯ copia correcta: solo queda la parte final del registro ⋯\n\n"))...)
 	out = append(out, tail...)
 
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, out, 0o644); err != nil {
-		return err
-	}
-	return replaceFile(tmp, path)
+	return writePrivate(path, out)
 }
 
 func indexOfNewline(b []byte) int {
